@@ -34,9 +34,19 @@ public class Director {
         if (this.wait > 0) { this.wait = this.wait - 1; return false; }
         int s = this.step;
         this.step = this.step + 1;
-        if (s == 0) { this.wait = 50; }
+        if (s == 0) {
+            // 巡演用一份「玩过一阵」的存档，图鉴与菜单不全是问号
+            MetaData m = g.profile.data;
+            for (int i = 0; i < Achievement.Count; i = i + 2) { m.ach[i] = true; }
+            for (int i = 0; i < Relic.Count; i = i + 3) { m.seen[i] = true; }
+            m.runs = 23; m.wins = 4; m.bestAnte = 9; m.bestHand = 1234567; m.stakeUnlocked = 5; m.deckBest[0] = 4; m.deckBest[2] = 1;
+            g.menuStake = 3;
+            this.wait = 50;
+        }
         else if (s == 1) { this.Shot("01-menu"); g.showRules = true; this.wait = 10; }
-        else if (s == 2 && g.showRules) { this.Shot("01b-rules"); g.showRules = false; g.NewRun(20261127); this.wait = 40; this.step = 2; }
+        else if (s == 2 && g.showRules) { this.Shot("01b-rules"); g.showRules = false; g.showCollection = true; this.wait = 10; this.step = 2; }
+        else if (s == 2 && g.showCollection) { this.Shot("01c-collection"); g.showCollection = false; g.showAch = true; this.wait = 10; this.step = 2; }
+        else if (s == 2 && g.showAch) { this.Shot("01d-achievements"); g.showAch = false; g.menuStake = 0; g.NewRun(20261127); this.wait = 40; this.step = 2; }
         else if (s == 2) { this.Shot("02-blind"); g.StartRound(); this.wait = 70; }
         else if (s == 3) { this.Shot("03-deal"); g.showDeck = true; this.wait = 8; }
         else if (s == 4 && g.showDeck) { this.Shot("03b-deck"); g.showDeck = false; this.BotSelect(g); this.wait = 30; this.step = 4; }
@@ -54,7 +64,9 @@ public class Director {
             g.run.relics.Add(new Relic(6));
             g.run.relics.Add(new Relic(4));
             g.run.relics.Add(new Relic(17));
+            g.run.relics.Add(new Relic(63));
             g.run.relics[3].stacks = 4;
+            g.run.relics[4].stacks = 0.3;
             g.run.consumables.Add(0);
             g.run.consumables.Add(104);
             g.run.levels[2] = 3;
@@ -105,7 +117,12 @@ public class Autopilot {
         this.cool = this.cool - dt;
         if (this.cool > 0) { return false; }
         this.cool = 0.05;
-        if (g.state == Game.SMenu) { g.NewRun(500000 + this.runsDone * 7717); return false; }
+        if (g.state == Game.SMenu) {
+            // 轮流用各牌组与加倍等级、每 4 局一次每日挑战，覆盖全部流程
+            int k = this.runsDone;
+            if (k % 4 == 3) { g.NewDaily(); } else { g.NewRunWith(500000 + k * 7717, k % Deck.Count, (k * 3) % (Stake.Max + 1), false); }
+            return false;
+        }
         if (g.state == Game.SBlind) { g.StartRound(); this.cool = 0.4; return false; }
         if (g.state == Game.SPlay) {
             // 先用消耗品：秘籍直接用；符随便选一张手牌用
@@ -132,19 +149,23 @@ public class Autopilot {
         if (g.state == Game.SCash) { if (g.stateTime > 0.6) { g.CollectCash(); } return false; }
         if (g.state == Game.SShop) {
             for (int i = 0; i < 3; i = i + 1) { if (g.BuyRelic(i)) { this.cool = 0.2; return false; } }
-            for (int i = 0; i < 2; i = i + 1) { if (g.BuyItem(i)) { this.cool = 0.2; return false; } }
-            if (g.run.relics.Count >= g.run.maxRelics && g.run.money > 12) {
+            for (int i = 0; i < 3; i = i + 1) { if (g.BuyItem(i)) { this.cool = 0.2; return false; } }
+            if (g.run.relics.Count >= g.run.MaxRelics() && g.run.money > 12) {
                 // 卖掉第一个法宝腾位，测出售路径
-                g.run.money = g.run.money + 1;
-                g.run.relics.RemoveAt(0);
+                Shop.SellRelic(g.run, 0);
                 return false;
             }
             g.Go(Game.SBlind);
             return false;
         }
+        if (g.state == Game.SWin && !g.run.endless && this.runsDone % 2 == 0 && g.stateTime > 0.8) {
+            // 隔局测一下无尽
+            g.ContinueEndless();
+            return false;
+        }
         if (g.state == Game.SOver || g.state == Game.SWin) {
             if (g.stateTime < 0.8) { return false; }
-            bool won = g.state == Game.SWin;
+            bool won = g.state == Game.SWin || g.run.endless;
             if (won) { this.wins = this.wins + 1; }
             int a = won ? 9 : g.run.ante;
             this.maxAnteSum = this.maxAnteSum + a;
@@ -187,7 +208,9 @@ public class Loop : IGuiHostLoop {
             else if (code == 1) { g.rclicked = true; }
         } else if (kind == 4) {
             if (code == 27) {
-                if (g.state == Game.SMenu) { host.RequestStop(); } else { g.Go(Game.SMenu); }
+                if (g.showDeck || g.showRules || g.showCollection || g.showAch) {
+                    g.showDeck = false; g.showRules = false; g.showCollection = false; g.showAch = false;
+                } else if (g.state == Game.SMenu) { host.RequestStop(); } else { g.Go(Game.SMenu); }
             } else if (code == 13 || code == 32) {
                 if (g.state == Game.SPlay) { g.DoPlay(); }
             } else if (code == 68) {
@@ -229,8 +252,14 @@ public class Loop : IGuiHostLoop {
             if (this.iconFrames == 12) { Snap.Window(icon); host.RequestStop(); }
             return;
         }
-        this.game.Draw();
+        try {
+            this.game.Draw();
+        } catch (Exception e) {
+            Loop.errors = Loop.errors + 1;
+            if (Loop.errors <= 3) { Console.WriteLine("[render error] " + e.Message); }
+        }
     }
+    public static int errors;
 
     static void DrawIcon(double x, double y, double s) {
         double r = s * 0.22;

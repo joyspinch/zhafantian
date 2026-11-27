@@ -91,6 +91,94 @@ public partial class Game {
         G.Rect(312 + slide, y + 4, 952, 1.5, G.A(0xFFE2B85C, a));
         G.Rect(312 + slide, y + 86, 952, 1.5, G.A(0xFFE2B85C, a));
         G.TextC(HandCX + slide, y + 32, "Boss 地主 · " + BossRule.Title(this.round.bossRule), G.A(0xFFFFF1CF, a), 30, true);
-        G.TextC(HandCX + slide, y + 66, "规矩：" + BossRule.Desc(this.round.bossRule), G.A(0xFFFFD8B0, a), 18, false);
+        string rule = "规矩：" + BossRule.Desc(this.round.bossRule);
+        if (this.round.bossRule2 >= 0) { rule = rule + "；又：" + BossRule.Desc(this.round.bossRule2); }
+        G.TextC(HandCX + slide, y + 66, rule, G.A(0xFFFFD8B0, a), 18, false);
+    }
+
+    // 法宝图鉴：13 × 6 格
+    void DrawCollectionOverlay() {
+        G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, 0xD0000000);
+        MetaData m = this.profile.data;
+        double w = 1000; double h = 600;
+        double x = 640 - w / 2; double y = 60;
+        Art.Panel(x, y, w, h, 20);
+        G.TextC(640, y + 36, "法 宝 图 鉴", 0xFFF6D27A, 28, true);
+        G.TextC(640, y + 66, "已解锁 " + Convert.ToString(m.UnlockedRelicCount()) + " / " + Convert.ToString(Relic.Count) + "  ·  用过 " + Convert.ToString(m.SeenCount()) + " 种  ·  牌组 " + Convert.ToString(m.DecksWon()) + " / " + Convert.ToString(Deck.Count) + " 已通关", 0xFFCDB58A, 14, false);
+        double cell = 72; double icon = 60;
+        double gx = 640 - 13 * cell / 2;
+        double gy = y + 92;
+        for (int id = 0; id < Relic.Count; id = id + 1) {
+            double cx = gx + (id % 13) * cell + (cell - icon) / 2;
+            double cy = gy + (id / 13) * cell;
+            bool un = m.RelicUnlocked(id);
+            bool hov = this.Hit(cx, cy, icon, icon);
+            if (un) {
+                Art.RelicIcon(id, cx, cy, icon, hov ? 0.5 : 0, 0);
+                if (!m.seen[id]) { G.RRect(cx, cy, icon, icon, 12, 0x60000000); }
+                if (hov) { this.Tip(cx + icon + 4, cy, Relic.Name(id), Relic.Desc(id), Art.RarityName(Relic.Rarity(id)) + (m.seen[id] ? "" : " · 未用过")); }
+            } else {
+                G.RRect(cx, cy, icon, icon, 12, 0xFF2A1A16);
+                G.RStroke(cx, cy, icon, icon, 12, 0x60E2B85C, 1.2);
+                G.TextC(cx + icon / 2, cy + icon / 2, "？", 0x80CDB58A, 26, true);
+                int a = Relic.UnlockAch(id);
+                if (hov) { this.Tip(cx + icon + 4, cy, "未解锁", "达成成就「" + Achievement.Name(a) + "」：" + Achievement.Desc(a), ""); }
+            }
+        }
+        G.TextC(640, y + h - 24, "暗色 = 还没用过　问号 = 未解锁（悬停看条件）　点击空白处关闭", 0x90CDB58A, 13, false);
+        if (this.overlayClick) { this.overlayClick = false; this.showCollection = false; }
+        // 图鉴里的提示要画在遮罩之上
+        if (this.tipTitle != null) { this.DrawTooltip(); this.tipTitle = null; }
+    }
+
+    // 成就列表：两列
+    void DrawAchOverlay() {
+        G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, 0xD0000000);
+        MetaData m = this.profile.data;
+        double w = 1080; double h = 640;
+        double x = 640 - w / 2; double y = 40;
+        Art.Panel(x, y, w, h, 20);
+        G.TextC(640, y + 34, "成 就  " + Convert.ToString(m.AchCount()) + " / " + Convert.ToString(Achievement.Count), 0xFFF6D27A, 26, true);
+        int per = (Achievement.Count + 1) / 2;
+        double rowH = 31;
+        for (int i = 0; i < Achievement.Count; i = i + 1) {
+            int col = i / per; int row = i % per;
+            double rx = x + 24 + col * (w - 48) / 2;
+            double ry = y + 64 + row * rowH;
+            double rw = (w - 48) / 2 - 12;
+            bool done = m.ach[i];
+            bool hov = this.Hit(rx, ry, rw, rowH - 3);
+            G.RRect(rx, ry, rw, rowH - 3, 6, done ? 0x40E2B85C : (hov ? 0x30FFFFFF : 0x20000000));
+            G.TextL(rx + 10, ry + 14, done ? "●" : "○", done ? 0xFFFFD34D : 0x80CDB58A, 14, true);
+            G.TextL(rx + 30, ry + 14, Achievement.Name(i), done ? 0xFFFFF1CF : 0xFFB0A090, 15, true);
+            G.TextL(rx + 150, ry + 14, Achievement.Desc(i), done ? 0xFFE0D2B6 : 0xFF908070, 13, false);
+            string rw2 = Achievement.Reward(i);
+            if (rw2 != "") { G.TextR(rx + rw - 8, ry + 14, "解锁", 0xFF8FA8FF, 12, false); }
+            if (hov && rw2 != "") { this.Tip(rx + 120, ry + rowH, Achievement.Name(i), "解锁：" + rw2, done ? "已达成" : ""); }
+        }
+        G.TextC(640, y + h - 20, "点击空白处关闭", 0x90CDB58A, 13, false);
+        if (this.overlayClick) { this.overlayClick = false; this.showAch = false; }
+        if (this.tipTitle != null) { this.DrawTooltip(); this.tipTitle = null; }
+    }
+
+    // 成就达成弹窗（右下角）
+    void DrawAchPopup() {
+        if (this.achQueue.Count == 0) { return; }
+        int id = this.achQueue[0];
+        double t = this.achT;
+        double inT = Ease.OutCubic(Math.Min(1, t / 0.3));
+        double outT = t > 2.8 ? Math.Min(1, (t - 2.8) / 0.4) : 0;
+        double a = Math.Min(inT, 1 - outT);
+        double w = 340; double h = 78;
+        double x = 1280 - w - 16 + (1 - inT) * 360;
+        double y = 720 - h - 70;
+        G.Shadow(x, y + 4, w, h, 12, 14, G.A(0xC0000000, a));
+        G.RGrad(x, y, w, h, 12, G.A(0xFF4A1A1C, a), G.A(0xFF2A0C0E, a));
+        G.RStroke(x, y, w, h, 12, G.A(0xFFE2B85C, a), 1.8);
+        if (G.PushBox(x + 40, y + h / 2, 56, 56, 1, -10, a)) { Art.Seal(28, 28, 50, 1, "成就"); G.PopBox(); }
+        G.TextL(x + 78, y + 22, "成就达成 · " + Achievement.Name(id), G.A(0xFFFFE08A, a), 17, true);
+        string rw = Achievement.Reward(id);
+        G.TextL(x + 78, y + 46, Achievement.Desc(id), G.A(0xFFE0D2B6, a), 13, false);
+        if (rw != "") { G.TextL(x + 78, y + 64, "解锁：" + rw, G.A(0xFF8FA8FF, a), 12, false); }
     }
 }

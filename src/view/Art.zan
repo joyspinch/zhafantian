@@ -176,8 +176,8 @@ public class Art {
         G.RStroke(x, y, size, size, 12, 0xFF2A1408, 1.5);
         G.TextC(x + size / 2 + 2, y + size / 2 + 2, Relic.Glyph(id), 0x70000000, size * 0.48, true);
         G.TextC(x + size / 2, y + size / 2, Relic.Glyph(id), 0xFFFFF1CF, size * 0.48, true);
-        if ((id == 17 || id == 18) && stacks > 0) {
-            string b = id == 17 ? "+" + Fmt.Num(stacks) : "×" + Fmt.Dec(1 + stacks);
+        string b = Relic.Badge(id, stacks);
+        if (b != "") {
             double bw = G.Measure(b, 12) + 10;
             G.RRect(x + size - bw + 4, y + size - 14, bw, 18, 9, 0xFFC62F2B);
             G.TextC(x + size - bw / 2 + 4, y + size - 5, b, 0xFFFFFFFF, 12, true);

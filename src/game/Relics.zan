@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 法宝（被动遗物）。stacks 给成长型法宝记数。
+// 数据表按 id 排列；新增法宝只需在各表末尾追加并在 Scoring / Flow 里实现效果。
+public class Relic {
+    public int id;
+    public double stacks;
+    public Relic(int id) { this.id = id; this.stacks = 0; }
+
+    public const int Count = 76;
+
+    public static string Name(int id) {
+        string[] t = new string[] { "算盘", "铜锣", "鞭炮", "顺风旗", "双喜", "三元", "红灯笼", "黑墨",
+            "老千袖", "茶壶", "财神", "聚宝盆", "王冠", "长龙", "回马枪", "骰子", "招财猫", "账本",
+            "磨刀石", "铁拳", "春雷", "金蟾",
+            "桃木剑", "红绳", "梅花扇", "方胜", "小不点", "人头税", "老A", "二当家", "双王旗",
+            "单刀", "鸳鸯", "三姑", "飞机票", "四喜", "长街", "连环", "雷管", "天王",
+            "满堂红", "五福", "散财童子", "惊堂木", "连环计", "拦路虎", "后手",
+            "存钱罐", "当铺", "讨价还价", "免单券", "铁饭碗", "压岁钱", "债主",
+            "大手", "千手", "沙漏", "乾坤袋", "百宝箱",
+            "弃子", "磨砺", "断舍离", "长蛇", "老树", "饕餮", "守岁", "天地人", "开门红", "醉拳",
+            "福星", "朱砂痣", "翠玉", "八仙桌", "印玺", "招财树", "金蝉脱壳" };
+        return t[id];
+    }
+    public static string Glyph(int id) {
+        string[] t = new string[] { "算", "锣", "炮", "旗", "囍", "元", "灯", "墨", "袖", "茶", "财", "盆",
+            "冠", "龙", "枪", "骰", "猫", "账", "磨", "拳", "雷", "蟾",
+            "剑", "绳", "扇", "胜", "豆", "税", "尖", "贰", "幡",
+            "刀", "鸯", "姑", "票", "喜", "街", "环", "管", "天",
+            "满", "福", "童", "木", "计", "虎", "后",
+            "罐", "当", "价", "券", "碗", "岁", "债",
+            "掌", "千", "漏", "袋", "箱",
+            "弃", "砺", "断", "蛇", "树", "饕", "守", "才", "门", "醉",
+            "星", "痣", "翠", "桌", "玺", "摇", "蝉" };
+        return t[id];
+    }
+    public static int Price(int id) {
+        int[] t = new int[] { 4, 6, 6, 5, 5, 5, 6, 5, 5, 7, 5, 7, 6, 8, 7, 4, 5, 6, 8, 6, 6, 6,
+            5, 5, 5, 5, 4, 5, 6, 6, 5,
+            5, 5, 6, 6, 6, 5, 5, 5, 8,
+            7, 5, 5, 5, 7, 5, 5,
+            5, 4, 6, 5, 5, 5, 5,
+            6, 7, 5, 5, 10,
+            5, 6, 6, 6, 8, 7, 6, 6, 5, 5,
+            5, 5, 6, 7, 8, 7, 8 };
+        return t[id];
+    }
+    // 0 普通 1 稀有 2 传说
+    public static int Rarity(int id) {
+        int[] t = new int[] { 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 2, 1, 0, 0, 1, 2, 1, 1, 1,
+            0, 0, 0, 0, 0, 0, 1, 1, 0,
+            0, 0, 1, 1, 1, 0, 0, 0, 2,
+            1, 0, 0, 0, 1, 0, 0,
+            0, 0, 1, 0, 0, 0, 1,
+            1, 1, 0, 0, 2,
+            0, 1, 1, 1, 2, 1, 1, 1, 0, 0,
+            0, 0, 1, 1, 2, 1, 2 };
+        return t[id];
+    }
+    // 解锁所需成就；-1 = 开局即有
+    public static int UnlockAch(int id) {
+        if (id >= 22 && id <= 25) { return 0; }
+        if (id == 43 || id == 44) { return 1; }
+        if (id == 38) { return 2; }
+        if (id == 39) { return 3; }
+        if (id == 34) { return 4; }
+        if (id == 35) { return 5; }
+        if (id == 66) { return 6; }
+        if (id == 40 || id == 41) { return 7; }
+        if (id == 71) { return 8; }
+        if (id == 63) { return 9; }
+        if (id == 47 || id == 74) { return 11; }
+        if (id == 53) { return 12; }
+        if (id == 54) { return 13; }
+        if (id == 58) { return 14; }
+        if (id == 73) { return 15; }
+        if (id == 61 || id == 64) { return 16; }
+        if (id == 55) { return 17; }
+        if (id == 65) { return 18; }
+        if (id == 62) { return 19; }
+        if (id == 67) { return 20; }
+        if (id == 75) { return 21; }
+        return -1;
+    }
+    public static string Desc(int id) {
+        if (id == 0) { return "+4 倍"; }
+        if (id == 1) { return "管上时的倍率由 ×2 变为 ×3"; }
+        if (id == 2) { return "打出炸弹或王炸时 ×3 倍"; }
+        if (id == 3) { return "打出顺子时 +12 倍"; }
+        if (id == 4) { return "对子、连对中每一对 +3 倍"; }
+        if (id == 5) { return "三张、三带、飞机 +80 筹"; }
+        if (id == 6) { return "每张计分的红色牌 +3 倍"; }
+        if (id == 7) { return "每张计分的黑色牌 +25 筹"; }
+        if (id == 8) { return "每关换牌次数 +1"; }
+        if (id == 9) { return "每关出牌次数 +1"; }
+        if (id == 10) { return "每过一关额外 +3 铜钱"; }
+        if (id == 11) { return "每持有 5 铜钱 +2 倍"; }
+        if (id == 12) { return "出牌含大王或小王时 ×2 倍"; }
+        if (id == 13) { return "顺子、连对、飞机每比最短多一组 ×1.3"; }
+        if (id == 14) { return "本关最后一次出牌 ×3 倍"; }
+        if (id == 15) { return "每次出牌随机 +0 至 15 倍"; }
+        if (id == 16) { return "每次管上 +2 铜钱"; }
+        if (id == 17) { return "每次管上，本法宝永久 +2 倍"; }
+        if (id == 18) { return "每打出一次炸弹，本法宝永久 +×0.5"; }
+        if (id == 19) { return "出牌不多于 3 张时 ×2 倍"; }
+        if (id == 20) { return "本关第一手就管上时 ×2.5 倍"; }
+        if (id == 21) { return "金边牌计分时额外 +3 倍"; }
+        if (id == 22) { return "每张计分的 ♠ 牌 +40 筹"; }
+        if (id == 23) { return "每张计分的 ♥ 牌 +4 倍"; }
+        if (id == 24) { return "每张计分的 ♣ 牌 +15 筹、+2 倍"; }
+        if (id == 25) { return "每张计分的 ♦ 牌有 1/3 几率 +1 铜钱"; }
+        if (id == 26) { return "每张计分的 3 至 7 +2 倍"; }
+        if (id == 27) { return "每张计分的 J、Q、K +30 筹"; }
+        if (id == 28) { return "每张计分的 A +20 筹、+4 倍"; }
+        if (id == 29) { return "每张计分的 2 ×1.25 倍"; }
+        if (id == 30) { return "出牌含大王或小王时 +100 筹"; }
+        if (id == 31) { return "打出单张时 ×4 倍"; }
+        if (id == 32) { return "对子、连对 +50 筹"; }
+        if (id == 33) { return "三带一、三带二 ×2 倍"; }
+        if (id == 34) { return "飞机 ×2.5 倍"; }
+        if (id == 35) { return "四带二 ×3 倍"; }
+        if (id == 36) { return "顺子 +80 筹"; }
+        if (id == 37) { return "连对 +10 倍"; }
+        if (id == 38) { return "炸弹、王炸 +200 筹"; }
+        if (id == 39) { return "王炸 ×4 倍"; }
+        if (id == 40) { return "出牌不少于 6 张时 ×2 倍"; }
+        if (id == 41) { return "出牌恰好 5 张时 +10 倍"; }
+        if (id == 42) { return "每张计分的牌 +1 倍"; }
+        if (id == 43) { return "管上时 +60 筹"; }
+        if (id == 44) { return "本关每连续管上一次，再 +×0.5"; }
+        if (id == 45) { return "管不上时 +8 倍"; }
+        if (id == 46) { return "本关每已出过一手 +3 倍"; }
+        if (id == 47) { return "利息上限 +5"; }
+        if (id == 48) { return "出售法宝按全价"; }
+        if (id == 49) { return "集市所有商品 -1 价"; }
+        if (id == 50) { return "每次集市第一次刷新免费"; }
+        if (id == 51) { return "过关时每剩一次换牌 +1 铜钱"; }
+        if (id == 52) { return "打过 Boss 地主时 +8 铜钱"; }
+        if (id == 53) { return "可以赊账，铜钱最低到 -15"; }
+        if (id == 54) { return "手牌上限 +1"; }
+        if (id == 55) { return "手牌上限 +2，每关出牌 -1"; }
+        if (id == 56) { return "每关换牌次数 +2"; }
+        if (id == 57) { return "符与秘籍栏位 +1"; }
+        if (id == 58) { return "法宝栏位 +1"; }
+        if (id == 59) { return "每次换牌 +1 铜钱"; }
+        if (id == 60) { return "每换掉一张牌，本法宝永久 +4 筹"; }
+        if (id == 61) { return "本关还没换过牌时 ×2 倍"; }
+        if (id == 62) { return "每打出一次顺子，本法宝永久 +3 倍"; }
+        if (id == 63) { return "每过一关，本法宝永久 +×0.1"; }
+        if (id == 64) { return "每焚毁一张牌，本法宝永久 +×0.25"; }
+        if (id == 65) { return "每个空的法宝栏位 ×1.5 倍"; }
+        if (id == 66) { return "出牌同时含红色牌、黑色牌与王时 ×3 倍"; }
+        if (id == 67) { return "每关第一手出牌 ×2 倍"; }
+        if (id == 68) { return "每次出牌随机 ×1 至 ×2.5 倍"; }
+        if (id == 69) { return "福字牌计分时额外 +3 倍"; }
+        if (id == 70) { return "朱砂牌计分时额外 +4 倍"; }
+        if (id == 71) { return "翡翠牌的倍率由 ×1.5 变为 ×2"; }
+        if (id == 72) { return "地主不再出飞机、四带二与炸弹"; }
+        if (id == 73) { return "每关第一次管上时，出牌次数 +1"; }
+        if (id == 74) { return "利息翻倍"; }
+        return "输掉一关时若得分已过目标一半，视为过关（本法宝碎掉）";
+    }
+    // 成长型法宝的徽标文字；非成长型或无积累返回 ""
+    public static string Badge(int id, double stacks) {
+        if (stacks <= 0) { return ""; }
+        if (id == 17 || id == 62) { return "+" + Fmt.Num(stacks); }
+        if (id == 60) { return "+" + Fmt.Num(stacks); }
+        if (id == 18 || id == 63 || id == 64) { return "×" + Fmt.Dec(1.0 + stacks); }
+        return "";
+    }
+    public string LiveDesc() {
+        string b = Relic.Badge(this.id, this.stacks);
+        if (b == "") { return Relic.Desc(this.id); }
+        string unit = (this.id == 60) ? " 筹" : ((this.id == 17 || this.id == 62) ? " 倍" : "");
+        return Relic.Desc(this.id) + "（当前 " + b + unit + "）";
+    }
+}

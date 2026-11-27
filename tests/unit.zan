@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using Zft;
+
+// 逻辑单元测试：数据表完整性、牌型识别、存档往返、每件法宝/规矩/牌组冒烟。
+public class UnitTests {
+    static int fails;
+    static int checks;
+    static void Check(bool ok, string what) {
+        checks = checks + 1;
+        if (!ok) { fails = fails + 1; Console.WriteLine("FAIL: " + what); }
+    }
+    static List<Card> Cards(int[] ranks) {
+        List<Card> l = new List<Card>();
+        for (int i = 0; i < ranks.Length; i = i + 1) { l.Add(new Card(i, ranks[i], i % 4)); }
+        return l;
+    }
+
+    public static void Main() {
+        // 数据表：访问每个下标（越界会崩）
+        for (int i = 0; i < Relic.Count; i = i + 1) {
+            Check(Relic.Name(i) != "" && Relic.Glyph(i) != "" && Relic.Desc(i) != "", "relic text " + Convert.ToString(i));
+            Check(Relic.Price(i) > 0 && Relic.Rarity(i) >= 0 && Relic.Rarity(i) <= 2, "relic price/rarity " + Convert.ToString(i));
+            int a = Relic.UnlockAch(i);
+            Check(a >= -1 && a < Achievement.Count, "relic unlock " + Convert.ToString(i));
+            for (int j = 0; j < i; j = j + 1) { Check(Relic.Glyph(i) != Relic.Glyph(j) || i == j, "glyph dup " + Relic.Name(i) + "/" + Relic.Name(j)); }
+        }
+        for (int i = 0; i < BossRule.Count; i = i + 1) { Check(BossRule.Title(i) != "" && BossRule.Desc(i) != "", "boss " + Convert.ToString(i)); }
+        for (int i = 0; i < Achievement.Count; i = i + 1) { Check(Achievement.Name(i) != "" && Achievement.Desc(i) != "", "ach " + Convert.ToString(i)); }
+        for (int i = 0; i < Consumable.TalismanCount; i = i + 1) { Check(Consumable.Name(i) != "", "talisman " + Convert.ToString(i)); }
+
+        // 牌型
+        Check(ComboRules.Classify(Cards(new int[] { 3, 4, 5, 6, 7 })).type == 6, "straight");
+        Check(ComboRules.Classify(Cards(new int[] { 3, 3, 4, 4, 5, 5 })).type == 7, "pairs run");
+        Check(ComboRules.Classify(Cards(new int[] { 5, 5, 5, 6, 6, 6, 1, 2 })).type == 8, "plane");
+        Check(ComboRules.Classify(Cards(new int[] { 9, 9, 9, 9 })).type == 10, "bomb");
+        Check(ComboRules.Classify(Cards(new int[] { 13, 14 })).type == 11, "rocket");
+        Check(ComboRules.Classify(Cards(new int[] { 9, 9, 9, 9, 2, 5 })).type == 9, "four with two");
+        Check(!ComboRules.Classify(Cards(new int[] { 10, 11, 12, 13, 14 })).Valid(), "no straight through 2");
+        Check(ComboRules.Beats(ComboRules.Classify(Cards(new int[] { 0, 0, 0, 0 })), ComboRules.Classify(Cards(new int[] { 12, 12 }))), "bomb beats pair");
+
+        // 牌组
+        Check(new RunState(1, 0, 0, null).deck.Count == 54, "red deck 54");
+        Check(new RunState(1, 2, 0, null).deck.Count == 56, "royal deck 56");
+        Check(new RunState(1, 3, 0, null).deck.Count == 42, "short deck 42");
+        Check(new RunState(1, 7, 0, null).deck.Count == 62, "dynamite deck 62");
+        Check(new RunState(1, 5, 0, null).relics.Count == 1, "relic deck starts with relic");
+        Check(new RunState(1, 10 - 10, 10, null).money == 0, "stake 10 money 0");
+        Check(new RunState(1, 0, 10, null).MaxRelics() == 4, "stake 10 relic slots");
+        RunState s8 = new RunState(5, 0, 8, null);
+        Check(s8.Boss2Of(3) >= 0, "stake 8 second rule");
+        RunState e = new RunState(5, 0, 0, null);
+        e.endless = true;
+        Check(e.BossOf(15) >= 0 && e.TargetFor(12, 0) > e.TargetFor(8, 2), "endless bosses and targets");
+
+        // 每件法宝 × 每条规矩：计分不崩，分数非负
+        for (int rule = -1; rule < BossRule.Count; rule = rule + 1) {
+            for (int id = 0; id < Relic.Count; id = id + 1) {
+                RunState run = new RunState(77 + id, 0, 0, null);
+                run.GainRelic(id);
+                run.relics[0].stacks = 1;
+                run.blind = 2;
+                RoundState rd = new RoundState(run);
+                rd.bossRule = rule;
+                rd.Refill();
+                double bs;
+                int m = Bot.BestMask(run, rd, out bs);
+                Check(m != 0 && bs >= 0, "relic " + Relic.Name(id) + " rule " + Convert.ToString(rule));
+            }
+        }
+
+        // 每种符
+        for (int id = 0; id < Consumable.TalismanCount; id = id + 1) {
+            RunState run = new RunState(9, 0, 0, null);
+            if (Consumable.MaxTargets(id) == 0) {
+                Check(Flow.UseFree(run, id) != null, "free talisman " + Convert.ToString(id));
+            } else {
+                List<Card> sel = new List<Card>();
+                sel.Add(run.deck[0]);
+                Check(Flow.UseOnCards(run, id, sel) != null, "card talisman " + Convert.ToString(id));
+            }
+        }
+
+        // 存档往返
+        MetaData m1 = new MetaData();
+        m1.runs = 12; m1.wins = 3; m1.bestHand = 123456789; m1.stakeUnlocked = 4; m1.deckBest[2] = 3;
+        m1.ach[5] = true; m1.ach[34] = true; m1.seen[70] = true; m1.muted = true; m1.lastDeck = 6; m1.endlessBest = 11;
+        MetaData m2 = new MetaData();
+        m2.Parse(m1.Serialize());
+        Check(m2.runs == 12 && m2.wins == 3 && m2.bestHand == 123456789, "meta roundtrip stats");
+        Check(m2.stakeUnlocked == 4 && m2.deckBest[2] == 3 && m2.deckBest[0] == -1, "meta roundtrip decks");
+        Check(m2.ach[5] && m2.ach[34] && !m2.ach[6] && m2.seen[70] && m2.muted && m2.lastDeck == 6 && m2.endlessBest == 11, "meta roundtrip bits");
+        // v1 存档迁移
+        MetaData m3 = new MetaData();
+        m3.Parse("runs=4\nwins=1\nbestAnte=9\nbestHand=250000\n");
+        Check(m3.ach[14] && m3.ach[8] && m3.DeckUnlocked(5) && m3.DeckUnlocked(8), "v1 migration");
+        // 解锁：通关加倍 N 解锁 N+1
+        MetaData m4 = new MetaData();
+        RunState won = new RunState(3, 0, 2, null);
+        List<int> got = m4.RecordWin(won);
+        Check(m4.stakeUnlocked == 3 && m4.deckBest[0] == 2 && got.Contains(14) && got.Contains(26), "win unlocks");
+        Check(m4.Pool()[58] && !new MetaData().Pool()[58], "relic unlock via achievement");
+
+        Console.WriteLine("unit: " + Convert.ToString(checks - fails) + "/" + Convert.ToString(checks) + " passed");
+        if (fails > 0) { Environment.Exit(1); }
+    }
+}

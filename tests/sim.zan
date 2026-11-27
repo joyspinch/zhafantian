@@ -2,61 +2,115 @@ using System;
 using System.Collections.Generic;
 using Zft;
 
+// 平衡仿真：机器人（贪心出牌 + 简单集市策略）在各牌组 × 加倍等级下自动打局。
+// 环境变量 ZFT_SIM_RUNS 控制每格局数（默认 60）。最后做一组健全性断言，失败则退出码 1。
 public class Sim {
+    public static int[] reached;
+    public static int endlessSum;
+    public static int endlessN;
+
+    // 返回到达的底数（9 = 通关）
+    public static int OneRun(int seed, int deck, int stake, bool[] pool, bool endless) {
+        RunState run = new RunState(seed, deck, stake, pool);
+        Rng dice = new Rng(seed * 31 + 7);
+        Shop shop = new Shop();
+        while (true) {
+            if (!Bot.PlayRound(run, dice)) { break; }
+            if (run.ante > RunState.MaxAnte && !run.endless) {
+                if (!endless) { return 9; }
+                run.endless = true;
+            }
+            if (run.ante > 30) { break; }
+            shop.rerollCost = 4;
+            shop.Roll(run);
+            Bot.ShopTurn(run, shop);
+        }
+        if (run.endless) {
+            Sim.endlessSum = Sim.endlessSum + (run.ante - 1);
+            Sim.endlessN = Sim.endlessN + 1;
+            return 9;
+        }
+        return run.ante;
+    }
+
+    public static double Cell(int deck, int stake, bool[] pool, int runs, bool endless, int[] hist) {
+        int wins = 0;
+        for (int k = 0; k < runs; k = k + 1) {
+            int a = Sim.OneRun(1000 + k * 7919 + deck * 131 + stake * 17, deck, stake, pool, endless);
+            if (a >= 9) { wins = wins + 1; }
+            if (hist != null) { hist[Math.Min(9, a)] = hist[Math.Min(9, a)] + 1; }
+        }
+        return 100.0 * wins / runs;
+    }
+
+    static string Pct(double v) { return Convert.ToString((int)(v + 0.5)) + "%"; }
+
     public static void Main() {
         int runs = 60;
-        int[] reached = new int[10];
-        Rng shopRng = new Rng(99);
-        for (int k = 0; k < runs; k = k + 1) {
-            RunState run = new RunState(1000 + k * 7919);
-            bool dead = false;
-            while (!dead) {
-                RoundState round = new RoundState(run);
-                round.Refill();
-                Rng dice = new Rng(run.rng.Next());
-                while (round.score < round.target && round.playsLeft > 0) {
-                    double bs;
-                    int mask = Bot.BestMask(run, round, out bs);
-                    double need = round.target - round.score;
-                    if (bs * round.playsLeft < need && round.discardsLeft > 0) {
-                        int dm = Bot.DiscardMask(round);
-                        if (dm != 0) {
-                            Bot.ApplyMask(round, dm);
-                            round.TakeSelected();
-                            round.discardsLeft = round.discardsLeft - 1;
-                            round.Refill();
-                            continue;
-                        }
-                    }
-                    Bot.ApplyMask(round, mask);
-                    List<Card> played = round.TakeSelected();
-                    ScoreResult r = Scoring.Evaluate(run, round, played, dice);
-                    Scoring.ApplyGrowth(run, r);
-                    round.score = round.score + r.total;
-                    run.money = run.money + r.money;
-                    round.playsLeft = round.playsLeft - 1;
-                    round.playsMade = round.playsMade + 1;
-                    if (r.beat) { round.LandlordPlays(); }
-                    round.Refill();
-                }
-                if (round.score < round.target) { dead = true; break; }
-                run.money = run.money + run.Reward() + round.playsLeft + Math.Min(5, run.money / 5);
-                if (run.Advance()) { break; }
-                // 简单商店：买得起就买法宝，再买秘籍
-                for (int t = 0; t < 3; t = t + 1) {
-                    int id = shopRng.Range(Relic.Count);
-                    if (run.relics.Count < run.maxRelics && run.money >= Relic.Price(id) && !run.HasRelic(id)) {
-                        run.money = run.money - Relic.Price(id);
-                        run.relics.Add(new Relic(id));
-                    }
-                }
-                if (run.money >= 6) { run.money = run.money - 3; int ty = 1 + shopRng.Range(10); run.levels[ty] = run.levels[ty] + 1; }
+        string env = Environment.GetEnvironmentVariable("ZFT_SIM_RUNS");
+        if (env != null && env != "") { runs = Convert.ToInt32(env); }
+        bool fail = false;
+
+        // 1) 红牌组·不加倍：死亡分布 + 无尽
+        int[] hist = new int[10];
+        double base0 = Sim.Cell(0, 0, null, runs * 3, true, hist);
+        Console.WriteLine("## 红牌组 · 不加倍（" + Convert.ToString(runs * 3) + " 局，全法宝池）");
+        Console.WriteLine("");
+        Console.WriteLine("| 死于第 1 底 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 通关 |");
+        Console.WriteLine("|---|---|---|---|---|---|---|---|---|");
+        string row = "|";
+        for (int a = 1; a <= 9; a = a + 1) { row = row + " " + Convert.ToString(hist[a]) + " |"; }
+        Console.WriteLine(row);
+        Console.WriteLine("");
+        if (Sim.endlessN > 0) {
+            Console.WriteLine("通关后继续无尽：平均止步第 " + Fmt.Dec((double)Sim.endlessSum / Sim.endlessN) + " 底（" + Convert.ToString(Sim.endlessN) + " 局）");
+            Console.WriteLine("");
+        }
+
+        // 2) 新存档（只有初始法宝池）
+        MetaData fresh = new MetaData();
+        double freshWin = Sim.Cell(0, 0, fresh.Pool(), runs * 2, false, null);
+        Console.WriteLine("新存档法宝池（" + Convert.ToString(fresh.UnlockedRelicCount()) + " 件）红牌组·不加倍通关率：" + Sim.Pct(freshWin));
+        Console.WriteLine("");
+
+        // 3) 牌组 × 加倍矩阵
+        int[] stakes = new int[] { 0, 2, 4, 6, 8, 10 };
+        Console.WriteLine("## 牌组 × 加倍 通关率（每格 " + Convert.ToString(runs) + " 局）");
+        Console.WriteLine("");
+        string hdr = "| 牌组 |";
+        string sep = "|---|";
+        for (int s = 0; s < stakes.Length; s = s + 1) { hdr = hdr + " 加倍 " + Convert.ToString(stakes[s]) + " |"; sep = sep + "---|"; }
+        Console.WriteLine(hdr);
+        Console.WriteLine(sep);
+        double[] at0 = new double[Deck.Count];
+        double[] avgByStake = new double[stakes.Length];
+        for (int d = 0; d < Deck.Count; d = d + 1) {
+            string line = "| " + Deck.Name(d) + " |";
+            for (int s = 0; s < stakes.Length; s = s + 1) {
+                double w = Sim.Cell(d, stakes[s], null, runs, false, null);
+                if (s == 0) { at0[d] = w; }
+                avgByStake[s] = avgByStake[s] + w / Deck.Count;
+                line = line + " " + Sim.Pct(w) + " |";
             }
-            int a = run.ante > 8 ? 9 : run.ante;
-            reached[a] = reached[a] + 1;
+            Console.WriteLine(line);
         }
-        for (int a = 1; a <= 9; a = a + 1) {
-            Console.WriteLine((a == 9 ? "通关" : "死于第 " + Convert.ToString(a) + " 底") + ": " + Convert.ToString(reached[a]));
+        string avg = "| **平均** |";
+        for (int s = 0; s < stakes.Length; s = s + 1) { avg = avg + " " + Sim.Pct(avgByStake[s]) + " |"; }
+        Console.WriteLine(avg);
+        Console.WriteLine("");
+
+        // 4) 健全性断言
+        List<string> errs = new List<string>();
+        if (base0 < 5 || base0 > 60) { errs.Add("红牌组·不加倍通关率 " + Sim.Pct(base0) + " 不在 5%–60%"); }
+        for (int s = 1; s < stakes.Length; s = s + 1) {
+            if (avgByStake[s] > avgByStake[s - 1] + 8) { errs.Add("加倍 " + Convert.ToString(stakes[s]) + " 比上一档更容易"); }
         }
+        if (avgByStake[stakes.Length - 1] > 10) { errs.Add("加倍 10 平均通关率 " + Sim.Pct(avgByStake[stakes.Length - 1]) + " 高于 10%"); }
+        for (int d = 0; d < Deck.Count; d = d + 1) {
+            if (at0[d] < 3) { errs.Add(Deck.Name(d) + " 不加倍通关率过低 " + Sim.Pct(at0[d])); }
+        }
+        if (errs.Count == 0) { Console.WriteLine("健全性检查：通过"); }
+        for (int i = 0; i < errs.Count; i = i + 1) { Console.WriteLine("健全性检查失败：" + errs[i]); fail = true; }
+        if (fail) { Environment.Exit(1); }
     }
 }

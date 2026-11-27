@@ -77,14 +77,19 @@ public partial class Game {
     public string toast;
     public double toastT;
 
-    // 过关结算
-    public int cashReward; public int cashPlays; public int cashInterest; public int cashBonus;
 
     // 商店
-    public List<int> shopRelics;
-    public List<int> shopItems;
-    public List<bool> shopSold;
-    public int rerollCost;
+    public Shop shop;
+    public CashInfo cash;
+
+    // 主菜单选择
+    public int menuDeck;
+    public int menuStake;
+    public bool showCollection;
+    public bool showAch;
+    // 成就弹窗队列
+    public List<int> achQueue;
+    public double achT;
 
     public int seedShown;
     public Profile profile;
@@ -101,11 +106,14 @@ public partial class Game {
         this.relicShake = new double[8];
         this.selConsumable = -1;
         this.selRelic = -1;
-        this.shopRelics = new List<int>();
-        this.shopItems = new List<int>();
-        this.shopSold = new List<bool>();
+        this.shop = new Shop();
+        this.achQueue = new List<int>();
         this.state = SMenu;
         this.profile = new Profile();
+        this.menuDeck = this.profile.data.lastDeck;
+        this.menuStake = Math.Min(this.profile.data.lastStake, this.profile.data.stakeUnlocked);
+        if (!this.profile.data.DeckUnlocked(this.menuDeck)) { this.menuDeck = 0; }
+        if (this.profile.data.muted && !Sound.Muted()) { Sound.ToggleMute(); }
         this.bannerT = -1;
         this.seedShown = (int)(DateTime.GetCurrentUnixMilliseconds() % 900000L) + 100000;
     }
@@ -120,10 +128,27 @@ public partial class Game {
     public void Toast(string s) { this.toast = s; this.toastT = 2.2; }
 
     // ---------------- 流程 ----------------
-    public void NewRun(int seed) {
-        this.run = new RunState(seed);
+    public void NewRun(int seed) { this.NewRunWith(seed, this.menuDeck, this.menuStake, false); }
+
+    public void NewRunWith(int seed, int deck, int stake, bool daily) {
+        MetaData m = this.profile.data;
+        this.run = new RunState(seed, deck, stake, daily ? null : m.Pool());
+        this.run.daily = daily;
         this.dice = new Rng(seed * 31 + 7);
+        if (!daily) { m.lastDeck = deck; m.lastStake = stake; }
         this.Go(SBlind);
+    }
+
+    public void NewDaily() {
+        int day = MetaData.DayNumber();
+        this.NewRunWith(MetaData.DailySeed(day), MetaData.DailyDeck(day), MetaData.DailyStake(day), true);
+    }
+
+    // 成就检查：新达成的进弹窗队列并存档
+    public void Achieve(List<int> got) {
+        for (int i = 0; i < got.Count; i = i + 1) { this.achQueue.Add(got[i]); }
+        if (got.Count > 0) { Sound.Win(); }
+        this.profile.Save();
     }
 
     public void StartRound() {
@@ -295,8 +320,7 @@ public partial class Game {
                 this.flying.Add(s);
             } else { keep.Add(s); }
         }
-        this.round.TakeSelected();
-        this.round.discardsLeft = this.round.discardsLeft - 1;
+        Flow.Discard(this.run, this.round);
         this.hand = keep;
         Sound.Deal();
         this.Deal();
@@ -304,14 +328,16 @@ public partial class Game {
 
     void FinishPlay() {
         ScoreResult r = this.res;
-        this.round.score = this.round.score + r.total;
-        if (r.total > this.run.bestHand) { this.run.bestHand = r.total; }
-        this.run.money = this.run.money + r.money;
-        this.run.handsPlayed = this.run.handsPlayed + 1;
-        if (r.beat) { this.run.beats = this.run.beats + 1; }
-        Scoring.ApplyGrowth(this.run, r);
-        this.round.playsLeft = this.round.playsLeft - 1;
-        this.round.playsMade = this.round.playsMade + 1;
+        Card eaten = Flow.ApplyPlay(this.run, this.round, r);
+        if (eaten != null) {
+            CardSprite es = this.FindSprite(this.hand, eaten);
+            if (es != null) {
+                this.hand.Remove(es);
+                es.ty = es.y + 200; es.trot = -30; es.dying = true;
+                this.flying.Add(es);
+                this.Toast("大胃王吃掉了你的 " + eaten.Label());
+            }
+        }
         for (int i = 0; i < this.played.Count; i = i + 1) {
             CardSprite s = this.played[i];
             s.tx = 1300 + i * 20; s.ty = s.y + 40; s.trot = 20; s.dying = true;
@@ -325,15 +351,16 @@ public partial class Game {
                 s.ty = -200; s.dying = true;
                 this.flying.Add(s);
             }
-            this.round.LandlordPlays();
             this.RebuildTable(false);
         }
-        if (this.round.score >= this.round.target) {
-            this.WinRound();
+        List<int> got = this.profile.data.CheckLive(this.run);
+        if (got.Count > 0) { this.Achieve(got); }
+        if (Flow.Won(this.round)) {
+            this.WinRound(false);
             return;
         }
         this.Deal();
-        if (this.round.playsLeft <= 0 || this.round.hand.Count == 0) {
+        if (Flow.Lost(this.round)) {
             this.Lose();
             return;
         }
@@ -341,37 +368,49 @@ public partial class Game {
     }
 
     void Lose() {
-        this.profile.Record(this.run, false);
+        if (Flow.TrySave(this.run, this.round)) {
+            this.Toast("金蝉脱壳！这一关算你过了");
+            this.WinRound(true);
+            return;
+        }
+        this.Achieve(this.profile.data.RecordLoss(this.run));
         this.Go(SOver);
         Sound.Lose();
     }
 
-    public void WinRoundPublic() { this.WinRound(); }
+    public void WinRoundPublic() { this.WinRound(false); }
 
-    void WinRound() {
-        bool miser = this.round.bossRule == 5;
-        this.cashReward = miser ? 0 : this.run.Reward();
-        this.cashPlays = miser ? 0 : this.round.playsLeft;
-        this.cashInterest = miser ? 0 : Math.Min(5, this.run.money / 5);
-        this.cashBonus = (!miser && this.run.HasRelic(10)) ? 3 : 0;
+    void WinRound(bool saved) {
+        this.cash = Flow.Cash(this.run, this.round, saved);
         this.fx.Confetti(788, 700, 90, 700);
         Sound.Win();
         this.Go(SCash);
     }
 
     public void CollectCash() {
-        this.run.money = this.run.money + this.cashReward + this.cashPlays + this.cashInterest + this.cashBonus;
+        bool done = Flow.Collect(this.run, this.cash);
         Sound.Coin();
-        bool done = this.run.Advance();
+        List<int> got = this.profile.data.CheckLive(this.run);
+        if (got.Count > 0) { this.Achieve(got); }
         if (done) {
-            this.profile.Record(this.run, true);
+            this.Achieve(this.profile.data.RecordWin(this.run));
             this.Go(SWin);
             this.fx.Confetti(640, 720, 160, 1200);
             return;
         }
-        this.rerollCost = 4;
-        this.RollShop();
+        this.OpenShop();
+    }
+
+    public void OpenShop() {
+        this.shop.rerollCost = 4;
+        this.shop.Roll(this.run);
         this.Go(SShop);
+    }
+
+    // 通关后继续无尽
+    public void ContinueEndless() {
+        this.run.endless = true;
+        this.OpenShop();
     }
 
     // ---------------- 每帧 ----------------
@@ -380,6 +419,10 @@ public partial class Game {
         this.stateTime = this.stateTime + dt;
         this.fx.Update(dt);
         if (this.toastT > 0) { this.toastT = this.toastT - dt; }
+        if (this.achQueue.Count > 0) {
+            this.achT = this.achT + dt;
+            if (this.achT > 3.2) { this.achT = 0; this.achQueue.RemoveAt(0); }
+        }
         if (this.bannerT >= 0) { this.bannerT = this.bannerT + dt; if (this.bannerT > 2.6) { this.bannerT = -1; } }
         for (int i = 0; i < this.relicShake.Length; i = i + 1) { this.relicShake[i] = this.relicShake[i] * Math.Exp(-10 * dt); }
         this.chipsPulse = this.chipsPulse * Math.Exp(-9 * dt);

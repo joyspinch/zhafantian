@@ -31,7 +31,7 @@ public partial class Game {
 
     public void Draw() {
         this.tipTitle = null;
-        bool overlay = this.showDeck || this.showRules;
+        bool overlay = this.showDeck || this.showRules || this.showCollection || this.showAch;
         bool click = this.clicked;
         if (overlay) { this.clicked = false; }
         double sx = this.fx.shakeX; double sy = this.fx.shakeY;
@@ -48,9 +48,12 @@ public partial class Game {
         if (this.state == SPlay || this.state == SScore) { this.DrawBossBanner(); }
         if (this.showDeck && (this.state == SPlay || this.state == SShop || this.state == SBlind)) { this.tipTitle = null; this.DrawDeckOverlay(); }
         if (this.showRules) { this.tipTitle = null; this.DrawRulesOverlay(); }
+        if (this.showCollection) { this.tipTitle = null; this.DrawCollectionOverlay(); }
+        if (this.showAch) { this.tipTitle = null; this.DrawAchOverlay(); }
         this.fx.Draw();
         this.DrawTooltip();
         this.DrawToast();
+        this.DrawAchPopup();
         this.fx.DrawFlash();
         this.clicked = false;
     }
@@ -125,9 +128,11 @@ public partial class Game {
         G.TextL(x + 96, 82, sub + " · 第 " + Convert.ToString(this.run.ante) + " 底", 0xFFCDB58A, 15, false);
         double y = 112;
         if (this.round.bossRule >= 0) {
-            Art.Inset(x + 14, y, w - 28, 34, 8, 0x60C62F2B);
-            G.TextC(x + w / 2, y + 17, "规矩：" + BossRule.Desc(this.round.bossRule), 0xFFFFC2B0, 15, true);
-            y = y + 42;
+            bool two = this.round.bossRule2 >= 0;
+            Art.Inset(x + 14, y, w - 28, two ? 52 : 34, 8, 0x60C62F2B);
+            G.TextC(x + w / 2, y + 17, "规矩：" + BossRule.Desc(this.round.bossRule), 0xFFFFC2B0, two ? 13 : 15, true);
+            if (two) { G.TextC(x + w / 2, y + 37, "又：" + BossRule.Desc(this.round.bossRule2), 0xFFFFC2B0, 13, true); }
+            y = y + (two ? 60 : 42);
         } else {
             y = y + 6;
         }
@@ -136,7 +141,7 @@ public partial class Game {
         G.TextL(x + 28, y + 18, "目标分", 0xFFCDB58A, 14, false);
         G.TextL(x + 28, y + 42, Fmt.Num(this.round.target), 0xFFFF7A5C, 28, true);
         Art.Coin(x + w - 70, y + 42, 9);
-        G.TextL(x + w - 56, y + 42, "+" + Convert.ToString(this.round.bossRule == 5 ? 0 : this.run.Reward()), 0xFFFFD34D, 16, true);
+        G.TextL(x + w - 56, y + 42, "+" + Convert.ToString(this.round.Has(5) ? 0 : this.run.Reward()), 0xFFFFD34D, 16, true);
         G.TextR(x + w - 26, y + 18, "过关奖励", 0xFFCDB58A, 12, false);
         y = y + 72;
         // 本关得分
@@ -161,7 +166,7 @@ public partial class Game {
         y = y + 68;
         this.DrawMoneyRow(x + 14, y, w - 28);
         y = y + 56;
-        G.TextC(x + w / 2, y + 12, "底 " + Convert.ToString(this.run.ante) + " / 8  ·  种子 " + Convert.ToString(this.run.seed), 0x90CDB58A, 13, false);
+        G.TextC(x + w / 2, y + 12, this.AnteLabel() + "  ·  " + Stake.Label(this.run.stake) + "  ·  种子 " + Convert.ToString(this.run.seed), 0x90CDB58A, 13, false);
     }
 
     void DrawMoneyRow(double x, double y, double w) {
@@ -216,7 +221,8 @@ public partial class Game {
     }
 
     public void DrawRelics(bool interactive) {
-        for (int i = 0; i < this.run.maxRelics; i = i + 1) {
+        int slots = Math.Max(this.run.MaxRelics(), this.run.relics.Count);
+        for (int i = 0; i < slots; i = i + 1) {
             double x = this.RelicX(i); double y = 20;
             if (i >= this.run.relics.Count) {
                 G.RRect(x, y, 76, 76, 12, 0x30000000);
@@ -238,10 +244,9 @@ public partial class Game {
                 }
             }
             if (this.selRelic == i) {
-                int price = Math.Max(1, Relic.Price(r.id) / 2);
+                int price = this.run.SellPrice(r.id);
                 if (this.Btn(x - 2, y + 82, 80, 30, "卖 ¥" + Convert.ToString(price), 0xFF8A6A2A, true, 14)) {
-                    this.run.money = this.run.money + price;
-                    this.run.relics.RemoveAt(i);
+                    Shop.SellRelic(this.run, i);
                     this.selRelic = -1;
                     Sound.Coin();
                     return;
@@ -251,8 +256,9 @@ public partial class Game {
     }
 
     void DrawConsumables() {
-        for (int i = 0; i < this.run.maxConsumables; i = i + 1) {
-            double x = 1112 + i * 74; double y = 18;
+        int cslots = Math.Max(this.run.MaxConsumables(), this.run.consumables.Count);
+        for (int i = 0; i < cslots; i = i + 1) {
+            double x = this.ConsX(i); double y = 18;
             if (i >= this.run.consumables.Count) {
                 G.RRect(x, y, 62, 84, 8, 0x30000000);
                 G.RStroke(x, y, 62, 84, 8, 0x30E2B85C, 1.2);
@@ -275,7 +281,7 @@ public partial class Game {
         if (this.selConsumable >= 0 && this.selConsumable < this.run.consumables.Count) {
             int i = this.selConsumable;
             int id = this.run.consumables[i];
-            double x = 1112 + i * 74 - 9;
+            double x = this.ConsX(i) - 9;
             bool can = this.CanUseConsumable(id);
             if (this.Btn(x, 108, 80, 30, "使用", 0xFF2E8B6A, can, 14)) { this.UseConsumable(i); return; }
             if (this.Btn(x, 142, 80, 26, "卖 ¥1", 0xFF6A5A3A, true, 12)) {
@@ -287,8 +293,13 @@ public partial class Game {
         }
     }
 
+    public double ConsX(int i) {
+        int n = Math.Max(this.run.MaxConsumables(), this.run.consumables.Count);
+        return 1260 - n * 74 + i * 74;
+    }
+
     public bool CanUseConsumable(int id) {
-        if (Consumable.IsBook(id)) { return true; }
+        if (Consumable.MaxTargets(id) == 0) { return Flow.CanUseFree(this.run, id); }
         if (this.state != SPlay) { return false; }
         int n = this.round.SelectedCount();
         return n >= 1 && n <= Consumable.MaxTargets(id);
@@ -299,26 +310,17 @@ public partial class Game {
         if (!this.CanUseConsumable(id)) { return; }
         this.run.consumables.RemoveAt(i);
         this.selConsumable = -1;
-        if (Consumable.IsBook(id)) {
-            int ty = id - 100;
-            this.run.levels[ty] = this.run.levels[ty] + 1;
-            this.Toast(Combo.Name(ty) + " 升到 Lv." + Convert.ToString(this.run.levels[ty]));
+        if (Consumable.MaxTargets(id) == 0) {
+            string msg = Flow.UseFree(this.run, id);
+            if (msg != null) { this.Toast(msg); }
             Sound.Mult();
-            this.fx.Burst(640, 360, 30, 0xFF7FB2FF, 400, 5);
+            this.fx.Burst(640, 360, 30, Consumable.IsBook(id) ? 0xFF7FB2FF : 0xFFFFD34D, 400, 5);
+            if (id == 9 && this.run.relics.Count > 0) { this.relicShake[this.run.relics.Count - 1] = 1; }
             return;
         }
         List<Card> sel = this.round.Selected();
-        if (id <= 3) {
-            int enh = id == 0 ? 1 : (id == 1 ? 2 : (id == 2 ? 3 : 4));
-            for (int k = 0; k < sel.Count; k = k + 1) { sel[k].enh = enh; }
-            this.Toast("附上了「" + Card.EnhName(enh) + "」");
-        } else if (id == 4) {
-            Card src = sel[0];
-            Card c = this.run.AddCard(src.rank, src.suit);
-            c.enh = src.enh;
-            this.Toast("复刻了一张 " + src.Label());
-        } else if (id == 5) {
-            for (int k = 0; k < sel.Count; k = k + 1) { this.run.deck.Remove(sel[k]); }
+        string m = Flow.UseOnCards(this.run, id, sel);
+        if (id == 5) {
             // 焚毁的牌立即离场
             List<CardSprite> keep = new List<CardSprite>();
             for (int k = 0; k < this.hand.Count; k = k + 1) {
@@ -329,12 +331,20 @@ public partial class Game {
             this.round.TakeSelected();
             this.hand = keep;
             this.Deal();
-            this.Toast("焚毁了 " + Convert.ToString(sel.Count) + " 张牌");
         }
+        this.Toast(m);
         for (int k = 0; k < this.hand.Count; k = k + 1) { if (k < this.round.selected.Count && this.round.selected[k]) { this.hand[k].pop = 1; } }
         this.round.ClearSelection();
+        if (id == 6 || id == 7) { this.SortHand(); }
         this.LayoutHand();
         Sound.Mult();
+        List<int> got = this.profile.data.CheckLive(this.run);
+        if (got.Count > 0) { this.Achieve(got); }
+    }
+
+    public string AnteLabel() {
+        if (this.run.ante > RunState.MaxAnte || this.run.endless) { return "无尽 · 第 " + Convert.ToString(this.run.ante) + " 底"; }
+        return "第 " + Convert.ToString(this.run.ante) + " / 8 底";
     }
 
     void DrawTableArea() {
@@ -347,7 +357,9 @@ public partial class Game {
             Combo sel = ComboRules.Classify(this.round.Selected());
             if (sel.Valid()) {
                 bool beat = ComboRules.Beats(sel, this.round.table);
-                string t = beat ? "能管上！×" + (this.run.HasRelic(1) ? "3" : "2") : "管不上";
+                if (beat && sel.IsBomb() && this.round.Has(9)) { beat = false; }
+                string bf = this.round.Has(12) ? "1.5" : (this.run.HasRelic(1) ? "3" : "2");
+                string t = beat ? "能管上！×" + bf : "管不上";
                 int col = beat ? 0xFFFF6A50 : 0x90CDB58A;
                 G.TextC(HandCX, 280, t, col, beat ? 20 : 15, true);
             } else if (this.round.SelectedCount() == 0) {

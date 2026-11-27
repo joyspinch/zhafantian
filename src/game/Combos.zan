@@ -48,7 +48,7 @@ public class Combo {
         return t[type];
     }
     public static int StepMult(int type) {
-        int[] t = new int[] { 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 5 };
+        int[] t = new int[] { 0, 2, 2, 3, 3, 3, 3, 3, 4, 4, 5, 6 };
         return t[type];
     }
     public bool IsBomb() { return this.type == 10 || this.type == 11; }

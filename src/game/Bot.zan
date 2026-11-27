@@ -40,4 +40,113 @@ public class Bot {
     public static void ApplyMask(RoundState round, int mask) {
         for (int i = 0; i < round.hand.Count; i = i + 1) { round.selected[i] = (mask & (1 << i)) != 0; }
     }
+
+    // ---- 局内：完整打一关（仿真用），返回是否过关 ----
+    public static bool PlayRound(RunState run, Rng dice) {
+        RoundState round = new RoundState(run);
+        round.Refill();
+        Bot.UseFreeConsumables(run);
+        while (!Flow.Won(round) && round.playsLeft > 0 && round.hand.Count > 0) {
+            double bs;
+            int mask = Bot.BestMask(run, round, out bs);
+            double need = round.target - round.score;
+            if (bs * round.playsLeft < need && round.discardsLeft > 0) {
+                int dm = Bot.DiscardMask(round);
+                if (dm != 0) {
+                    Bot.ApplyMask(round, dm);
+                    Flow.Discard(run, round);
+                    round.Refill();
+                    continue;
+                }
+            }
+            if (mask == 0) { break; }
+            Bot.ApplyMask(round, mask);
+            List<Card> played = round.TakeSelected();
+            ScoreResult r = Scoring.Evaluate(run, round, played, dice);
+            Flow.ApplyPlay(run, round, r);
+            round.Refill();
+        }
+        bool saved = false;
+        if (!Flow.Won(round)) {
+            saved = Flow.TrySave(run, round);
+            if (!saved) { return false; }
+        }
+        CashInfo c = Flow.Cash(run, round, saved);
+        Flow.Collect(run, c);
+        return true;
+    }
+
+    public static void UseFreeConsumables(RunState run) {
+        int i = 0;
+        while (i < run.consumables.Count) {
+            int id = run.consumables[i];
+            if (Flow.CanUseFree(run, id)) {
+                run.consumables.RemoveAt(i);
+                Flow.UseFree(run, id);
+                continue;
+            }
+            i = i + 1;
+        }
+    }
+
+    // 机器人对法宝的静态估值（0–10）：乘法倍 > 加法倍 > 筹 > 资源 > 经济。
+    public static int RelicValue(int id) {
+        int[] t = new int[] { 6, 9, 5, 5, 6, 5, 7, 6, 4, 7, 3, 5, 5, 6, 7, 6, 3, 7, 5, 7, 6, 1,
+            5, 6, 6, 2, 5, 5, 4, 4, 3,
+            5, 5, 6, 5, 3, 4, 4, 3, 4,
+            7, 5, 6, 5, 6, 5, 6,
+            2, 1, 2, 2, 2, 3, 1,
+            6, 5, 5, 2, 8,
+            2, 5, 6, 4, 7, 2, 3, 3, 6, 7,
+            1, 1, 1, 5, 6, 3, 6 };
+        return t[id];
+    }
+
+    // 打得最多的牌型
+    public static int MainType(RunState run) {
+        int best = 2; int bv = -1;
+        for (int t = 1; t < Combo.TypeCount; t = t + 1) { if (run.typePlays[t] > bv) { bv = run.typePlays[t]; best = t; } }
+        return best;
+    }
+
+    static bool WantItem(RunState run, int id) {
+        if (id == 8 || id == 9) { return true; }
+        if (!Consumable.IsBook(id)) { return false; }
+        int ty = id - 100;
+        int main = Bot.MainType(run);
+        if (ty == main) { return true; }
+        // 次要牌型：打过不少次也买
+        return run.typePlays[ty] * 3 >= run.typePlays[main] && run.typePlays[ty] > 0;
+    }
+
+    // ---- 集市策略：法宝（满了换掉最差的）→ 主牌型秘籍 → 钱多就刷新 ----
+    public static void ShopTurn(RunState run, Shop shop) {
+        for (int pass = 0; pass < 6; pass = pass + 1) {
+            for (int i = 0; i < shop.relics.Count; i = i + 1) {
+                if (shop.sold[i]) { continue; }
+                int id = shop.relics[i];
+                if (Bot.RelicValue(id) < 4 && run.ante > 2) { continue; }
+                if (run.relics.Count >= run.MaxRelics()) {
+                    int worst = -1; int wv = 999;
+                    for (int k = 0; k < run.relics.Count; k = k + 1) {
+                        int v = Bot.RelicValue(run.relics[k].id);
+                        if (run.relics[k].stacks > 0) { v = v + 3; }
+                        if (v < wv) { wv = v; worst = k; }
+                    }
+                    if (worst >= 0 && Bot.RelicValue(id) >= wv + 2 && run.money + run.SellPrice(run.relics[worst].id) >= run.RelicPrice(id)) {
+                        Shop.SellRelic(run, worst);
+                    }
+                }
+                shop.BuyRelic(run, i);
+            }
+            for (int i = 0; i < shop.items.Count; i = i + 1) {
+                int id = shop.items[i];
+                if (Bot.WantItem(run, id)) { shop.BuyItem(run, i); }
+            }
+            Bot.UseFreeConsumables(run);
+            // 留 10 铜钱吃利息，多出来的刷新
+            int rp = shop.RerollPrice(run);
+            if (run.money - rp >= 10 + run.ante) { shop.Reroll(run); } else { break; }
+        }
+    }
 }

@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 过关结算明细
+public class CashInfo {
+    public int reward;
+    public int plays;
+    public int discards;   // 铁饭碗
+    public int interest;
+    public int bonus;      // 财神
+    public int boss;       // 压岁钱
+    public bool saved;     // 金蝉脱壳
+    public int Total() { return this.reward + this.plays + this.discards + this.interest + this.bonus + this.boss; }
+}
+
+// 局内流程：界面与仿真共用，保证仿真测的就是玩家玩的。
+public class Flow {
+    // 换牌：把选中的牌拿走，结算换牌类法宝；调用方负责补牌。
+    public static List<Card> Discard(RunState run, RoundState round) {
+        List<Card> cards = round.TakeSelected();
+        round.discardsLeft = round.discardsLeft - 1;
+        round.discardsUsed = round.discardsUsed + 1;
+        if (run.HasRelic(59) && !round.Has(5)) { run.Earn(1); }
+        Relic grind = run.FindRelic(60);
+        if (grind != null) { grind.stacks = grind.stacks + 4 * cards.Count; }
+        return cards;
+    }
+
+    // 出牌结算后更新局面。返回被大胃王吃掉的牌（可能为 null）。调用方负责补牌。
+    public static Card ApplyPlay(RunState run, RoundState round, ScoreResult r) {
+        round.score = round.score + r.total;
+        if (r.total > run.bestHand) { run.bestHand = r.total; }
+        if (r.money > 0) { run.Earn(r.money); }
+        if (round.Has(10)) { run.money = run.money - 1; if (run.money < run.Floor()) { run.money = run.Floor(); } }
+        run.handsPlayed = run.handsPlayed + 1;
+        run.comboMask = run.comboMask | (1 << r.combo.type);
+        run.typePlays[r.combo.type] = run.typePlays[r.combo.type] + 1;
+        if (r.combo.type == 10) { run.bombs = run.bombs + 1; }
+        if (r.combo.type == 11) { run.rockets = run.rockets + 1; run.bombs = run.bombs + 1; }
+        Scoring.ApplyGrowth(run, r);
+        if (round.playsMade == 0) { round.firstType = r.combo.type; }
+        round.playsLeft = round.playsLeft - 1;
+        round.playsMade = round.playsMade + 1;
+        if (r.beat) {
+            run.beats = run.beats + 1;
+            round.beatStreak = round.beatStreak + 1;
+            if (round.beatStreak > run.maxStreak) { run.maxStreak = round.beatStreak; }
+            if (!round.firstBeatDone) {
+                round.firstBeatDone = true;
+                if (run.HasRelic(73)) { round.playsLeft = round.playsLeft + 1; }
+            }
+            round.LandlordPlays();
+        } else {
+            round.beatStreak = 0;
+        }
+        if (round.score >= round.target) {
+            if (round.playsMade == 1 && r.total >= round.target) { run.oneShot = true; }
+            if (round.playsLeft == 0) { run.clutch = true; }
+        }
+        Card eaten = null;
+        if (round.Has(11) && round.hand.Count > 0 && round.score < round.target) {
+            int k = round.rng.Range(round.hand.Count);
+            eaten = round.hand[k];
+            round.hand.RemoveAt(k);
+            round.selected.RemoveAt(k);
+        }
+        return eaten;
+    }
+
+    public static bool Won(RoundState round) { return round.score >= round.target; }
+    public static bool Lost(RoundState round) { return !Flow.Won(round) && (round.playsLeft <= 0 || (round.hand.Count == 0 && round.pile.Count == 0)); }
+
+    // 输掉一关时调用：金蝉脱壳可救一次。返回 true 表示被救下（法宝已碎）。
+    public static bool TrySave(RunState run, RoundState round) {
+        if (!run.HasRelic(75) || round.score * 2 < round.target) { return false; }
+        for (int i = 0; i < run.relics.Count; i = i + 1) {
+            if (run.relics[i].id == 75) { run.relics.RemoveAt(i); break; }
+        }
+        return true;
+    }
+
+    public static CashInfo Cash(RunState run, RoundState round, bool saved) {
+        CashInfo c = new CashInfo();
+        c.saved = saved;
+        if (round.Has(5)) { return c; }
+        c.reward = run.Reward();
+        c.plays = saved ? 0 : round.playsLeft;
+        if (run.HasRelic(51)) { c.discards = round.discardsLeft; }
+        int cap = (run.stake >= 7 ? 3 : 5) + (run.HasRelic(47) ? 5 : 0);
+        c.interest = Math.Min(cap, Math.Max(0, run.money) / 5) * (run.HasRelic(74) ? 2 : 1);
+        if (run.HasRelic(10)) { c.bonus = 3; }
+        if (run.HasRelic(52) && round.bossRule >= 0) { c.boss = 8; }
+        return c;
+    }
+
+    // 收钱 + 关末成长 + 推进。返回 true 表示通关整局。
+    public static bool Collect(RunState run, CashInfo c) {
+        run.Earn(c.Total());
+        Relic tree = run.FindRelic(63);
+        if (tree != null) { tree.stacks = tree.stacks + 0.1; }
+        return run.Advance();
+    }
+
+    // 焚毁牌（焚符），饕餮成长
+    public static void Burn(RunState run, List<Card> cards) {
+        for (int k = 0; k < cards.Count; k = k + 1) { run.RemoveCard(cards[k]); }
+        Relic t = run.FindRelic(64);
+        if (t != null) { t.stacks = t.stacks + 0.25 * cards.Count; }
+    }
+
+    // 不需选牌的符（点金 / 召）与秘籍。返回提示文字，null 表示无法使用。
+    public static string UseFree(RunState run, int id) {
+        if (Consumable.IsBook(id)) {
+            int ty = id - 100;
+            run.levels[ty] = run.levels[ty] + 1;
+            return Combo.Name(ty) + " 升到 Lv." + Convert.ToString(run.levels[ty]);
+        }
+        if (id == 8) {
+            int add = Math.Min(20, Math.Max(0, run.money));
+            run.Earn(add);
+            return "点金：+" + Convert.ToString(add) + " 铜钱";
+        }
+        if (id == 9) {
+            if (run.relics.Count >= run.MaxRelics()) { return null; }
+            List<int> cand = new List<int>();
+            for (int i = 0; i < Relic.Count; i = i + 1) { if (run.pool[i] && !run.HasRelic(i) && i != 58) { cand.Add(i); } }
+            if (cand.Count == 0) { return null; }
+            int pick = cand[run.rng.Range(cand.Count)];
+            run.GainRelic(pick);
+            return "召来了「" + Relic.Name(pick) + "」";
+        }
+        return null;
+    }
+
+    public static bool CanUseFree(RunState run, int id) {
+        if (Consumable.IsBook(id) || id == 8) { return true; }
+        if (id == 9) { return run.relics.Count < run.MaxRelics(); }
+        return false;
+    }
+
+    // 需选牌的符。返回提示文字。被焚毁的牌由调用方从手牌移除。
+    public static string UseOnCards(RunState run, int id, List<Card> sel) {
+        if (id <= 3) {
+            int enh = id + 1;
+            for (int k = 0; k < sel.Count; k = k + 1) { sel[k].enh = enh; }
+            return "附上了「" + Card.EnhName(enh) + "」";
+        }
+        if (id == 4) {
+            Card src = sel[0];
+            Card c = run.AddCard(src.rank, src.suit);
+            c.enh = src.enh;
+            return "复刻了一张 " + src.Label();
+        }
+        if (id == 5) {
+            Flow.Burn(run, sel);
+            return "焚毁了 " + Convert.ToString(sel.Count) + " 张牌";
+        }
+        if (id == 6) {
+            int suit = sel[0].suit;
+            if (sel[0].IsJoker()) { return "王没有花色"; }
+            for (int k = 0; k < sel.Count; k = k + 1) { if (!sel[k].IsJoker()) { sel[k].suit = suit; } }
+            return "染成了 " + Card.SuitGlyph(suit);
+        }
+        if (id == 7) {
+            for (int k = 0; k < sel.Count; k = k + 1) { if (sel[k].rank < 12) { sel[k].rank = sel[k].rank + 1; } }
+            return "点数 +1";
+        }
+        return "";
+    }
+}
+
+// 集市
+public class Shop {
+    public List<int> relics;
+    public List<int> items;
+    public List<bool> sold;
+    public int rerollCost;
+
+    public Shop() {
+        this.relics = new List<int>();
+        this.items = new List<int>();
+        this.sold = new List<bool>();
+        this.rerollCost = 4;
+    }
+
+    public void Roll(RunState run) {
+        this.relics.Clear();
+        this.items.Clear();
+        this.sold.Clear();
+        Rng r = run.rng;
+        int guard = 0;
+        while (this.relics.Count < 3 && guard < 400) {
+            guard = guard + 1;
+            int id = r.Range(Relic.Count);
+            if (!run.pool[id]) { continue; }
+            int rar = Relic.Rarity(id);
+            if (rar == 1 && r.Range(100) < 45) { continue; }
+            if (rar == 2 && r.Range(100) < 80) { continue; }
+            if (run.HasRelic(id) || this.relics.Contains(id)) { continue; }
+            this.relics.Add(id);
+        }
+        guard = 0;
+        while (this.items.Count < 3 && guard < 100) {
+            guard = guard + 1;
+            int id;
+            if (r.Range(100) < 55) { id = 100 + 1 + r.Range(Combo.TypeCount - 1); }
+            else { id = r.Range(Consumable.TalismanCount); }
+            if (this.items.Contains(id)) { continue; }
+            this.items.Add(id);
+        }
+        for (int i = 0; i < 6; i = i + 1) { this.sold.Add(i >= 3 ? i - 3 >= this.items.Count : i >= this.relics.Count); }
+    }
+
+    public int RerollPrice(RunState run) { return (run.HasRelic(50) && !run.freeRerollUsed) ? 0 : this.rerollCost; }
+
+    public bool Reroll(RunState run) {
+        int p = this.RerollPrice(run);
+        if (!run.CanAfford(p)) { return false; }
+        if (p == 0) { run.freeRerollUsed = true; }
+        else { run.money = run.money - p; this.rerollCost = this.rerollCost + 1; }
+        this.Roll(run);
+        return true;
+    }
+
+    public bool CanBuyRelic(RunState run, int i) {
+        if (i >= this.relics.Count || this.sold[i]) { return false; }
+        int id = this.relics[i];
+        return run.CanAfford(run.RelicPrice(id)) && run.relics.Count < run.MaxRelics();
+    }
+    public bool BuyRelic(RunState run, int i) {
+        if (!this.CanBuyRelic(run, i)) { return false; }
+        int id = this.relics[i];
+        run.money = run.money - run.RelicPrice(id);
+        run.GainRelic(id);
+        this.sold[i] = true;
+        return true;
+    }
+    public bool CanBuyItem(RunState run, int i) {
+        if (i >= this.items.Count || this.sold[3 + i]) { return false; }
+        return run.CanAfford(run.ItemPrice(this.items[i])) && run.consumables.Count < run.MaxConsumables();
+    }
+    public bool BuyItem(RunState run, int i) {
+        if (!this.CanBuyItem(run, i)) { return false; }
+        run.money = run.money - run.ItemPrice(this.items[i]);
+        run.consumables.Add(this.items[i]);
+        this.sold[3 + i] = true;
+        return true;
+    }
+    public static int SellRelic(RunState run, int slot) {
+        int price = run.SellPrice(run.relics[slot].id);
+        run.relics.RemoveAt(slot);
+        run.Earn(price);
+        return price;
+    }
+}

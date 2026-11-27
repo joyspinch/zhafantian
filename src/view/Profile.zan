@@ -4,22 +4,34 @@ using System.Collections.Generic;
 
 namespace Zft;
 
-// 本地战绩存档（纯文本 key=value）。
+// 本地存档：MetaData（纯逻辑，见 src/game/Meta.zan）+ 文件读写。
+// 写入走「临时文件 → 覆盖」，避免写到一半崩溃把存档写坏。
 public class Profile {
-    public int runs;
-    public int wins;
-    public int bestAnte;
-    public double bestHand;
+    public MetaData data;
     string path;
+    bool disabled;
 
     public Profile() {
-        string dir = Environment.GetEnvironmentVariable("APPDATA");
-        if (dir == null || dir == "") {
-            string home = Environment.GetEnvironmentVariable("HOME");
-            if (home == null || home == "") { home = Path.GetTempPath(); }
-            dir = Path.Combine(home, ".zhafantian");
+        this.data = new MetaData();
+        // 自动化（巡演 / 自动驾驶）不碰真实存档
+        string ap = Environment.GetEnvironmentVariable("ZFT_AUTOPLAY");
+        string tour = Environment.GetEnvironmentVariable("ZFT_TOUR");
+        string alt = Environment.GetEnvironmentVariable("ZFT_PROFILE");
+        string dir;
+        if (alt != null && alt != "") {
+            dir = alt;
+        } else if ((ap != null && ap != "") || (tour != null && tour != "")) {
+            this.disabled = true;
+            return;
         } else {
-            dir = Path.Combine(dir, "zhafantian");
+            dir = Environment.GetEnvironmentVariable("APPDATA");
+            if (dir == null || dir == "") {
+                string home = Environment.GetEnvironmentVariable("HOME");
+                if (home == null || home == "") { home = Path.GetTempPath(); }
+                dir = Path.Combine(home, ".zhafantian");
+            } else {
+                dir = Path.Combine(dir, "zhafantian");
+            }
         }
         if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
         this.path = Path.Combine(dir, "profile.txt");
@@ -27,36 +39,24 @@ public class Profile {
     }
 
     void Load() {
-        if (!File.Exists(this.path)) { return; }
-        string text = File.ReadAllText(this.path);
-        List<string> lines = text.Split('\n');
-        for (int i = 0; i < lines.Count; i = i + 1) {
-            string ln = lines[i].Trim();
-            int eq = ln.IndexOf("=");
-            if (eq <= 0) { continue; }
-            string k = ln.Substring(0, eq);
-            string v = ln.Substring(eq + 1);
-            if (k == "runs") { this.runs = Convert.ToInt32(v); }
-            else if (k == "wins") { this.wins = Convert.ToInt32(v); }
-            else if (k == "bestAnte") { this.bestAnte = Convert.ToInt32(v); }
-            else if (k == "bestHand") { this.bestHand = Convert.ToDouble(v); }
+        if (File.Exists(this.path)) {
+            this.data.Parse(File.ReadAllText(this.path));
+            return;
         }
+        string tmp = this.path + ".tmp";
+        if (File.Exists(tmp)) { this.data.Parse(File.ReadAllText(tmp)); }
     }
 
     public void Save() {
-        string s = "runs=" + Convert.ToString(this.runs) + "\n"
-            + "wins=" + Convert.ToString(this.wins) + "\n"
-            + "bestAnte=" + Convert.ToString(this.bestAnte) + "\n"
-            + "bestHand=" + Convert.ToString((long)this.bestHand) + "\n";
-        File.WriteAllText(this.path, s);
-    }
-
-    public void Record(RunState run, bool won) {
-        this.runs = this.runs + 1;
-        if (won) { this.wins = this.wins + 1; }
-        int a = won ? 9 : run.ante;
-        if (a > this.bestAnte) { this.bestAnte = a; }
-        if (run.bestHand > this.bestHand) { this.bestHand = run.bestHand; }
-        this.Save();
+        if (this.disabled) { return; }
+        string tmp = this.path + ".tmp";
+        File.WriteAllText(tmp, this.data.Serialize());
+        // POSIX rename 原子覆盖；Windows CRT rename 遇到已存在的目标会失败，先删再改名
+        try {
+            File.Move(tmp, this.path);
+        } catch (Exception e) {
+            if (File.Exists(this.path)) { File.Delete(this.path); }
+            File.Move(tmp, this.path);
+        }
     }
 }

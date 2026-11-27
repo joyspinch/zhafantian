@@ -1,0 +1,271 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 成就定义。Steam 接入后 API 名为 "ACH_" + id。
+public class Achievement {
+    public const int Count = 35;
+    public static string Name(int id) {
+        string[] t = new string[] { "初出茅庐", "管得住", "炸翻了", "天王盖地虎", "一飞冲天", "四平八稳", "十八般武艺",
+            "万元户", "十万火急", "百万雄师", "亿万富翁", "小有积蓄", "富可敌国", "渐入佳境", "炸翻天",
+            "连环炮", "精兵简政", "人多势众", "满载而归", "秘籍狂人", "一手定乾坤", "绝处逢生",
+            "无尽·十底", "无尽·十二底", "三色通吃", "九九归一", "加倍二", "加倍五", "加倍八", "加倍到顶",
+            "轻装上阵", "收藏家", "老牌友", "管上狂魔", "炸弹狂人" };
+        return t[id];
+    }
+    public static string Desc(int id) {
+        if (id == 0) { return "打完一局"; }
+        if (id == 1) { return "一局内管上 10 次"; }
+        if (id == 2) { return "打出炸弹"; }
+        if (id == 3) { return "打出王炸"; }
+        if (id == 4) { return "打出飞机"; }
+        if (id == 5) { return "打出四带二"; }
+        if (id == 6) { return "一局内打出全部 11 种牌型"; }
+        if (id == 7) { return "单手得分 ≥ 1 万"; }
+        if (id == 8) { return "单手得分 ≥ 10 万"; }
+        if (id == 9) { return "单手得分 ≥ 100 万"; }
+        if (id == 10) { return "单手得分 ≥ 1 亿"; }
+        if (id == 11) { return "同时持有 30 铜钱"; }
+        if (id == 12) { return "同时持有 80 铜钱"; }
+        if (id == 13) { return "抵达第 4 底"; }
+        if (id == 14) { return "打穿 8 底"; }
+        if (id == 15) { return "一关内连续管上 4 次"; }
+        if (id == 16) { return "牌组精简到 40 张以下"; }
+        if (id == 17) { return "牌组扩充到 65 张以上"; }
+        if (id == 18) { return "法宝栏全部占满"; }
+        if (id == 19) { return "任一牌型升到 Lv.5"; }
+        if (id == 20) { return "一手牌就过关"; }
+        if (id == 21) { return "用最后一次出牌过关"; }
+        if (id == 22) { return "无尽模式抵达第 10 底"; }
+        if (id == 23) { return "无尽模式抵达第 12 底"; }
+        if (id == 24) { return "用 3 种不同牌组通关"; }
+        if (id == 25) { return "用全部 9 种牌组通关"; }
+        if (id == 26) { return "在加倍 2 及以上通关"; }
+        if (id == 27) { return "在加倍 5 及以上通关"; }
+        if (id == 28) { return "在加倍 8 及以上通关"; }
+        if (id == 29) { return "在加倍 10 通关"; }
+        if (id == 30) { return "持有不超过 2 件法宝通关"; }
+        if (id == 31) { return "累计用过 40 种法宝"; }
+        if (id == 32) { return "累计打 50 局"; }
+        if (id == 33) { return "一局内管上 25 次"; }
+        return "一局内打出 5 次炸弹";
+    }
+    // 解锁奖励说明
+    public static string Reward(int id) {
+        string s = "";
+        for (int d = 0; d < Deck.Count; d = d + 1) {
+            if (Deck.UnlockAch(d) == id) { s = s + (s == "" ? "" : "、") + Deck.Name(d); }
+        }
+        for (int r = 0; r < Relic.Count; r = r + 1) {
+            if (Relic.UnlockAch(r) == id) { s = s + (s == "" ? "" : "、") + "「" + Relic.Name(r) + "」"; }
+        }
+        return s;
+    }
+}
+
+// 局外存档的纯数据与规则（无 IO，便于仿真与测试）。
+public class MetaData {
+    public int runs;
+    public int wins;
+    public int bestAnte;
+    public double bestHand;
+    public int endlessBest;
+    public int stakeUnlocked;   // 可选的最高加倍等级
+    public int[] deckBest;      // 各牌组最高通关加倍，-1 = 未通关
+    public bool[] ach;
+    public bool[] seen;         // 买过/用过的法宝
+    public int dailyDay;
+    public int dailyBest;       // 当日最好成绩：抵达的底数（通关 = 9+）
+    public bool muted;
+    public int lastDeck;
+    public int lastStake;
+
+    public MetaData() {
+        this.deckBest = new int[Deck.Count];
+        for (int i = 0; i < Deck.Count; i = i + 1) { this.deckBest[i] = -1; }
+        this.ach = new bool[Achievement.Count];
+        this.seen = new bool[Relic.Count];
+    }
+
+    public bool RelicUnlocked(int id) { int a = Relic.UnlockAch(id); return a < 0 || this.ach[a]; }
+    public bool DeckUnlocked(int id) { int a = Deck.UnlockAch(id); return a < 0 || this.ach[a]; }
+    public bool[] Pool() {
+        bool[] p = new bool[Relic.Count];
+        for (int i = 0; i < Relic.Count; i = i + 1) { p[i] = this.RelicUnlocked(i); }
+        return p;
+    }
+    public int AchCount() { int n = 0; for (int i = 0; i < Achievement.Count; i = i + 1) { if (this.ach[i]) { n = n + 1; } } return n; }
+    public int SeenCount() { int n = 0; for (int i = 0; i < Relic.Count; i = i + 1) { if (this.seen[i]) { n = n + 1; } } return n; }
+    public int UnlockedRelicCount() { int n = 0; for (int i = 0; i < Relic.Count; i = i + 1) { if (this.RelicUnlocked(i)) { n = n + 1; } } return n; }
+    public int DecksWon() { int n = 0; for (int i = 0; i < Deck.Count; i = i + 1) { if (this.deckBest[i] >= 0) { n = n + 1; } } return n; }
+
+    void Grant(int id, List<int> got) {
+        if (!this.ach[id]) { this.ach[id] = true; got.Add(id); }
+    }
+
+    // 对局中随时检查（每手出牌、每关结束后调用）。返回新达成的成就。
+    public List<int> CheckLive(RunState run) {
+        List<int> got = new List<int>();
+        for (int i = 0; i < run.relicsUsed.Count; i = i + 1) { this.seen[run.relicsUsed[i]] = true; }
+        if (run.beats >= 10) { this.Grant(1, got); }
+        if (run.beats >= 25) { this.Grant(33, got); }
+        if ((run.comboMask & (1 << 10)) != 0) { this.Grant(2, got); }
+        if ((run.comboMask & (1 << 11)) != 0) { this.Grant(3, got); }
+        if ((run.comboMask & (1 << 8)) != 0) { this.Grant(4, got); }
+        if ((run.comboMask & (1 << 9)) != 0) { this.Grant(5, got); }
+        if ((run.comboMask & 0xFFE) == 0xFFE) { this.Grant(6, got); }
+        if (run.bestHand >= 10000) { this.Grant(7, got); }
+        if (run.bestHand >= 100000) { this.Grant(8, got); }
+        if (run.bestHand >= 1000000) { this.Grant(9, got); }
+        if (run.bestHand >= 100000000) { this.Grant(10, got); }
+        if (run.maxMoney >= 30) { this.Grant(11, got); }
+        if (run.maxMoney >= 80) { this.Grant(12, got); }
+        if (run.ante >= 4) { this.Grant(13, got); }
+        if (run.maxStreak >= 4) { this.Grant(15, got); }
+        if (run.minDeck < 40) { this.Grant(16, got); }
+        if (run.maxDeck > 65) { this.Grant(17, got); }
+        if (run.relicsFull) { this.Grant(18, got); }
+        for (int t = 1; t < Combo.TypeCount; t = t + 1) { if (run.levels[t] >= 5) { this.Grant(19, got); } }
+        if (run.oneShot) { this.Grant(20, got); }
+        if (run.clutch) { this.Grant(21, got); }
+        if (run.endless && run.ante >= 10) { this.Grant(22, got); }
+        if (run.endless && run.ante >= 12) { this.Grant(23, got); }
+        if (run.bombs >= 5) { this.Grant(34, got); }
+        if (this.SeenCount() >= 40) { this.Grant(31, got); }
+        if (run.bestHand > this.bestHand) { this.bestHand = run.bestHand; }
+        return got;
+    }
+
+    // 通关第 8 底时调用（无尽模式之后的死亡不再算一局）。
+    public List<int> RecordWin(RunState run) {
+        run.recorded = true;
+        this.runs = this.runs + 1;
+        this.wins = this.wins + 1;
+        this.bestAnte = 9;
+        if (!run.daily) {
+            if (run.stake > this.deckBest[run.deckId]) { this.deckBest[run.deckId] = run.stake; }
+            if (run.stake + 1 > this.stakeUnlocked && run.stake < Stake.Max) { this.stakeUnlocked = run.stake + 1; }
+        }
+        List<int> got = this.CheckLive(run);
+        this.Grant(0, got);
+        this.Grant(14, got);
+        if (run.relics.Count <= 2) { this.Grant(30, got); }
+        if (!run.daily) {
+            if (run.stake >= 2) { this.Grant(26, got); }
+            if (run.stake >= 5) { this.Grant(27, got); }
+            if (run.stake >= 8) { this.Grant(28, got); }
+            if (run.stake >= 10) { this.Grant(29, got); }
+        }
+        if (this.DecksWon() >= 3) { this.Grant(24, got); }
+        if (this.DecksWon() >= Deck.Count) { this.Grant(25, got); }
+        if (this.runs >= 50) { this.Grant(32, got); }
+        this.RecordDaily(run, 9);
+        return got;
+    }
+
+    // 一局结束（输）时调用。
+    public List<int> RecordLoss(RunState run) {
+        List<int> got = this.CheckLive(run);
+        if (run.endless && run.ante - 1 > this.endlessBest) { this.endlessBest = run.ante - 1; }
+        if (run.recorded) { this.RecordDaily(run, run.ante); return got; }
+        run.recorded = true;
+        this.runs = this.runs + 1;
+        if (run.ante > this.bestAnte) { this.bestAnte = run.ante; }
+        this.Grant(0, got);
+        if (this.runs >= 50) { this.Grant(32, got); }
+        this.RecordDaily(run, run.ante);
+        return got;
+    }
+
+    void RecordDaily(RunState run, int reached) {
+        if (!run.daily) { return; }
+        if (this.dailyDay != run.seed) { this.dailyDay = run.seed; this.dailyBest = 0; }
+        if (reached > this.dailyBest) { this.dailyBest = reached; }
+    }
+
+    // ---- 序列化：key=value 行，未知键忽略，缺失键取默认 ----
+    static string Bits(bool[] b) {
+        string s = "";
+        for (int i = 0; i < b.Length; i = i + 1) { s = s + (b[i] ? "1" : "0"); }
+        return s;
+    }
+    static void ReadBits(string v, bool[] b) {
+        for (int i = 0; i < b.Length && i < v.Length; i = i + 1) { b[i] = v.Substring(i, 1) == "1"; }
+    }
+
+    public string Serialize() {
+        string decks = "";
+        for (int i = 0; i < Deck.Count; i = i + 1) { decks = decks + (i > 0 ? "," : "") + Convert.ToString(this.deckBest[i]); }
+        return "version=2\n"
+            + "runs=" + Convert.ToString(this.runs) + "\n"
+            + "wins=" + Convert.ToString(this.wins) + "\n"
+            + "bestAnte=" + Convert.ToString(this.bestAnte) + "\n"
+            + "bestHand=" + Convert.ToString((long)this.bestHand) + "\n"
+            + "endlessBest=" + Convert.ToString(this.endlessBest) + "\n"
+            + "stakeUnlocked=" + Convert.ToString(this.stakeUnlocked) + "\n"
+            + "deckBest=" + decks + "\n"
+            + "ach=" + MetaData.Bits(this.ach) + "\n"
+            + "seen=" + MetaData.Bits(this.seen) + "\n"
+            + "dailyDay=" + Convert.ToString(this.dailyDay) + "\n"
+            + "dailyBest=" + Convert.ToString(this.dailyBest) + "\n"
+            + "muted=" + (this.muted ? "1" : "0") + "\n"
+            + "lastDeck=" + Convert.ToString(this.lastDeck) + "\n"
+            + "lastStake=" + Convert.ToString(this.lastStake) + "\n";
+    }
+
+    public void Parse(string text) {
+        List<string> lines = text.Split('\n');
+        for (int i = 0; i < lines.Count; i = i + 1) {
+            string ln = lines[i].Trim();
+            int eq = ln.IndexOf("=");
+            if (eq <= 0) { continue; }
+            string k = ln.Substring(0, eq);
+            string v = ln.Substring(eq + 1);
+            if (k == "runs") { this.runs = MetaData.Int(v); }
+            else if (k == "wins") { this.wins = MetaData.Int(v); }
+            else if (k == "bestAnte") { this.bestAnte = MetaData.Int(v); }
+            else if (k == "bestHand") { this.bestHand = (double)MetaData.Long(v); }
+            else if (k == "endlessBest") { this.endlessBest = MetaData.Int(v); }
+            else if (k == "stakeUnlocked") { this.stakeUnlocked = Math.Max(0, Math.Min(Stake.Max, MetaData.Int(v))); }
+            else if (k == "deckBest") {
+                List<string> parts = v.Split(',');
+                for (int d = 0; d < Deck.Count && d < parts.Count; d = d + 1) { this.deckBest[d] = MetaData.Int(parts[d]); }
+            }
+            else if (k == "ach") { MetaData.ReadBits(v, this.ach); }
+            else if (k == "seen") { MetaData.ReadBits(v, this.seen); }
+            else if (k == "dailyDay") { this.dailyDay = MetaData.Int(v); }
+            else if (k == "dailyBest") { this.dailyBest = MetaData.Int(v); }
+            else if (k == "muted") { this.muted = v == "1"; }
+            else if (k == "lastDeck") { this.lastDeck = Math.Max(0, Math.Min(Deck.Count - 1, MetaData.Int(v))); }
+            else if (k == "lastStake") { this.lastStake = Math.Max(0, Math.Min(Stake.Max, MetaData.Int(v))); }
+        }
+        // v1 存档迁移：老玩家按战绩补发成就
+        if (this.runs > 0) { this.ach[0] = true; }
+        if (this.bestAnte >= 4) { this.ach[13] = true; }
+        if (this.wins > 0) { this.ach[14] = true; }
+        if (this.bestHand >= 10000) { this.ach[7] = true; }
+        if (this.bestHand >= 100000) { this.ach[8] = true; }
+        if (this.bestHand >= 1000000) { this.ach[9] = true; }
+    }
+
+    static long Long(string v) {
+        long n = 0;
+        bool neg = false;
+        for (int i = 0; i < v.Length; i = i + 1) {
+            string ch = v.Substring(i, 1);
+            if (i == 0 && ch == "-") { neg = true; continue; }
+            int d = "0123456789".IndexOf(ch);
+            if (d < 0) { break; }
+            n = n * 10 + d;
+        }
+        return neg ? -n : n;
+    }
+    static int Int(string v) { return (int)MetaData.Long(v); }
+
+    // 每日挑战：UTC 日序号 → 种子、牌组、加倍
+    public static int DayNumber() { return (int)(DateTime.GetCurrentUnixMilliseconds() / 86400000L); }
+    public static int DailySeed(int day) { return 20000000 + day; }
+    public static int DailyDeck(int day) { return (day * 7 + 3) % Deck.Count; }
+    public static int DailyStake(int day) { return 1 + (day % 4); }
+}

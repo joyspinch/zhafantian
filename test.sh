@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
-# 逻辑单元测试（不含界面）。用法：./test.sh
+# 单元测试（不含界面）。用法：./test.sh
+#   build/unit：逻辑（数据表、牌型、法宝、规矩、存档往返）
+#   build/save：存档文件层（旧档迁移、损坏回退、备份恢复），用到 common/platform
 set -euo pipefail
 cd "$(dirname "$0")"
 ZAN_HOME="${ZAN_HOME:-$HOME/Desktop/zan-lang}"
+COMMON="${COMMON:-../common}"
+FILTER="debug info with an invalid version|duplicate libraries|nounwind|^Optimization report|^  (Escape|ARC|DCE|Devirt):|^Compiled"
 mkdir -p build
-"$ZAN_HOME/build/zanc" tests/unit.zan src/game --auto-stdlib --package-project "$ZAN_HOME" -o build/unit 2>&1 | grep -v -E "debug info with an invalid version|duplicate libraries|nounwind|^Optimization report|^  (Escape|ARC|DCE|Devirt):|^Compiled" || true
+"$ZAN_HOME/build/zanc" tests/unit.zan src/game --auto-stdlib --package-project "$ZAN_HOME" -o build/unit 2>&1 | grep -v -E "$FILTER" || true
 ./build/unit
+"$ZAN_HOME/build/zanc" tests/save.zan src/game src/view/Profile.zan "$COMMON/platform/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/save 2>&1 | grep -v -E "$FILTER" || true
+# 有真实旧档就拷一份进去比对（只读，不动原文件）
+LEGACY="$HOME/.zhafantian/profile.txt"
+if [ -f "$LEGACY" ]; then ./build/save "$LEGACY"; else ./build/save; fi

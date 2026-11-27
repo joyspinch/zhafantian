@@ -1,62 +1,113 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using Platform;
 
 namespace Zft;
 
 // 本地存档：MetaData（纯逻辑，见 src/game/Meta.zan）+ 文件读写。
-// 写入走「临时文件 → 覆盖」，避免写到一半崩溃把存档写坏。
+// 新位置：AppPaths 用户数据目录下 saves/profile.sav（SafeSave 信封：版本 + CRC32，原子写 + .bak）。
+//   macOS   ~/Library/Application Support/Zhafantian/saves/profile.sav
+//   Windows %APPDATA%\ZanGames\Zhafantian\saves\profile.sav
+//   Linux   ~/.local/share/Zhafantian/saves/profile.sav
+// 旧位置（v1/v2 纯文本）：~/.zhafantian/profile.txt 或 %APPDATA%\zhafantian\profile.txt。
+// 首次启动时若新档不存在而旧档存在，读入旧档 → 写成新档 → 旧档改名为 profile.txt.migrated（不删除）。
 public class Profile {
+    public const int SaveVersion = 2;   // 与 MetaData.Serialize 的 version= 一致
+
     public MetaData data;
-    string path;
-    bool disabled;
+    public string path;
+    public bool disabled;
+    public string migratedFrom;   // 本次从哪个旧档迁移（空串 = 没迁移）
+    public string note;           // 读档情况（恢复自备份 / 损坏另存等），给日志用
 
     public Profile() {
         this.data = new MetaData();
-        // 自动化（巡演 / 自动驾驶）不碰真实存档
+        this.migratedFrom = "";
+        this.note = "";
+        // 自动化（巡演 / 自动驾驶）默认不碰真实存档；ZFT_PROFILE 或 ZAN_DATA_DIR 显式指定目录时照常读写
         string ap = Environment.GetEnvironmentVariable("ZFT_AUTOPLAY");
         string tour = Environment.GetEnvironmentVariable("ZFT_TOUR");
+        string pad = Environment.GetEnvironmentVariable("ZFT_PADTEST");
         string alt = Environment.GetEnvironmentVariable("ZFT_PROFILE");
-        string dir;
-        if (alt != null && alt != "") {
-            dir = alt;
-        } else if ((ap != null && ap != "") || (tour != null && tour != "")) {
+        string dataDir = Environment.GetEnvironmentVariable("ZAN_DATA_DIR");
+        bool automation = !Profile.Empty(ap) || !Profile.Empty(tour) || !Profile.Empty(pad);
+        if (!Profile.Empty(alt)) {
+            AppPaths.Ensure(alt);
+            this.path = Path.Combine(alt, "profile.sav");
+        } else if (automation && Profile.Empty(dataDir)) {
             this.disabled = true;
             return;
         } else {
-            dir = Environment.GetEnvironmentVariable("APPDATA");
-            if (dir == null || dir == "") {
-                string home = Environment.GetEnvironmentVariable("HOME");
-                if (home == null || home == "") { home = Path.GetTempPath(); }
-                dir = Path.Combine(home, ".zhafantian");
-            } else {
-                dir = Path.Combine(dir, "zhafantian");
-            }
+            this.path = AppPaths.SaveFile("profile");
         }
-        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
-        this.path = Path.Combine(dir, "profile.txt");
-        this.Load();
+        this.Load(Profile.LegacyFiles(Environment.GetEnvironmentVariable("APPDATA"), Environment.GetEnvironmentVariable("HOME")));
     }
 
-    void Load() {
-        if (File.Exists(this.path)) {
-            this.data.Parse(File.ReadAllText(this.path));
+    // 测试用：指定新档路径与旧档候选
+    public Profile(string savePath, List<string> legacy) {
+        this.data = new MetaData();
+        this.migratedFrom = "";
+        this.note = "";
+        this.path = savePath;
+        this.Load(legacy);
+    }
+
+    static bool Empty(string s) { return s == null || s == ""; }
+
+    // 旧版存档候选（按优先级）：Windows 的 %APPDATA%\zhafantian，其次 ~/.zhafantian
+    public static List<string> LegacyFiles(string appdata, string home) {
+        List<string> r = new List<string>();
+        if (!Profile.Empty(appdata)) { r.Add(Path.Combine(Path.Combine(appdata, "zhafantian"), "profile.txt")); }
+        if (!Profile.Empty(home)) { r.Add(Path.Combine(Path.Combine(home, ".zhafantian"), "profile.txt")); }
+        return r;
+    }
+
+    // 旧档文本是否像一份 MetaData（至少有一行 runs=）
+    public static bool LooksLikeLegacy(string text) {
+        return text != null && (text.StartsWith("runs=") || text.Contains("\nruns="));
+    }
+
+    void Load(List<string> legacy) {
+        SaveData d = SafeSave.Read(this.path);
+        if (d.ok) {
+            this.data.Parse(d.payload);
+            if (d.recovered) { this.note = "recovered from " + d.source; }
             return;
         }
-        string tmp = this.path + ".tmp";
-        if (File.Exists(tmp)) { this.data.Parse(File.ReadAllText(tmp)); }
+        if (File.Exists(this.path)) {
+            // 正式档、.bak、.tmp 全坏：留一份现场，不覆盖
+            string aside = this.path + ".corrupt";
+            if (File.Exists(aside)) { File.Delete(aside); }
+            File.Move(this.path, aside);
+            this.note = "corrupt save moved to " + aside + " (" + d.error + ")";
+        }
+        for (int i = 0; i < legacy.Count; i = i + 1) {
+            string f = legacy[i];
+            string src = f;
+            if (!File.Exists(src)) {
+                src = f + ".tmp";   // 旧版写到一半崩溃时只剩临时档
+                if (!File.Exists(src)) { continue; }
+            }
+            string text = File.ReadAllText(src);
+            if (!Profile.LooksLikeLegacy(text)) { continue; }
+            this.data.Parse(text);
+            if (!this.Write()) { this.note = "migration write failed: " + SafeSave.lastError; return; }
+            // 新档写成功后旧档改名保留（不删），之后不会重复迁移
+            string done = src + ".migrated";
+            if (File.Exists(done)) { File.Delete(done); }
+            File.Move(src, done);
+            this.migratedFrom = src;
+            return;
+        }
+    }
+
+    bool Write() {
+        return SafeSave.Write(this.path, this.data.Serialize(), Profile.SaveVersion);
     }
 
     public void Save() {
         if (this.disabled) { return; }
-        string tmp = this.path + ".tmp";
-        File.WriteAllText(tmp, this.data.Serialize());
-        // POSIX rename 原子覆盖；Windows CRT rename 遇到已存在的目标会失败，先删再改名
-        try {
-            File.Move(tmp, this.path);
-        } catch (Exception e) {
-            if (File.Exists(this.path)) { File.Delete(this.path); }
-            File.Move(tmp, this.path);
-        }
+        if (!this.Write()) { Console.WriteLine("[save] write failed: " + SafeSave.lastError); }
     }
 }

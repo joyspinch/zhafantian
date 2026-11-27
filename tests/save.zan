@@ -1,0 +1,124 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using Platform;
+using Zft;
+
+// 存档测试：旧版纯文本存档 → AppPaths/SafeSave 新档的迁移、损坏回退、备份恢复。
+// 参数 1（可选）：一份真实旧档的路径，用它再跑一遍迁移并逐字段比对。
+public class SaveTests {
+    static int fails;
+    static int checks;
+    static void Check(bool ok, string what) {
+        checks = checks + 1;
+        if (!ok) { fails = fails + 1; Console.WriteLine("FAIL: " + what); }
+    }
+
+    static string Fresh(string root, string name) {
+        string d = Path.Combine(root, name);
+        AppPaths.Ensure(d);
+        return d;
+    }
+
+    static List<string> One(string f) { List<string> l = new List<string>(); l.Add(f); return l; }
+
+    // 与 1.0 内容版之前的旧档同格式（v1：没有 version= 行）
+    const string V1 = "runs=10\nwins=1\nbestAnte=5\nbestHand=20210\nmuted=1\n";
+
+    public static void Main(string[] args) {
+        string root = Path.Combine(Path.GetTempPath(), "zft-save-test-" + Convert.ToString(DateTime.GetCurrentUnixMilliseconds()));
+        AppPaths.Ensure(root);
+
+        // 1. 旧档 → 新档：数据一致、新档带信封、旧档改名保留
+        {
+            string home = Fresh(root, "case1");
+            string legacyDir = Fresh(home, ".zhafantian");
+            string legacy = Path.Combine(legacyDir, "profile.txt");
+            File.WriteAllText(legacy, V1);
+            string save = Path.Combine(Fresh(home, "saves"), "profile.sav");
+            List<string> cands = Profile.LegacyFiles("", home);
+            Check(cands.Count == 1 && cands[0] == legacy, "legacy path from HOME");
+            Profile p = new Profile(save, cands);
+            Check(p.migratedFrom == legacy, "migrated from legacy");
+            Check(p.data.runs == 10 && p.data.wins == 1 && p.data.bestAnte == 5 && p.data.bestHand == 20210, "migrated stats");
+            Check(p.data.ach[0] && p.data.ach[14], "v1 achievements granted on migration");
+            Check(p.data.muted, "migrated muted flag");
+            Check(File.Exists(save), "new save written");
+            Check(File.ReadAllText(save).StartsWith("ZSAVE 1 v=2"), "new save has envelope v2");
+            Check(!File.Exists(legacy) && File.Exists(legacy + ".migrated"), "legacy renamed, not deleted");
+            // 再开一次：读新档，不再迁移
+            Profile q = new Profile(save, cands);
+            Check(q.migratedFrom == "" && q.data.runs == 10 && q.data.ach[14], "second open reads new save");
+            // 修改后保存 → 产生 .bak
+            q.data.runs = 11; q.Save();
+            q.data.runs = 12; q.Save();
+            Check(File.Exists(save + ".bak"), "backup kept");
+            Profile r = new Profile(save, cands);
+            Check(r.data.runs == 12, "latest save read");
+            // 正式档写坏 → 从 .bak 恢复
+            File.WriteAllText(save, "ZSAVE 1 v=2 crc=00000000 len=3\nxyz");
+            Profile s = new Profile(save, cands);
+            Check(s.data.runs == 11 && s.note.StartsWith("recovered"), "recovered from backup after corruption");
+        }
+
+        // 2. 旧版写到一半崩溃：只有 profile.txt.tmp
+        {
+            string home = Fresh(root, "case2");
+            string legacyDir = Fresh(home, ".zhafantian");
+            File.WriteAllText(Path.Combine(legacyDir, "profile.txt.tmp"), V1);
+            string save = Path.Combine(Fresh(home, "saves"), "profile.sav");
+            Profile p = new Profile(save, Profile.LegacyFiles("", home));
+            Check(p.data.runs == 10 && p.migratedFrom.EndsWith("profile.txt.tmp"), "migrated from legacy tmp");
+        }
+
+        // 3. Windows 位置优先于 HOME
+        {
+            string home = Fresh(root, "case3");
+            string appdata = Fresh(home, "AppData");
+            File.WriteAllText(Path.Combine(Fresh(appdata, "zhafantian"), "profile.txt"), "runs=3\n");
+            File.WriteAllText(Path.Combine(Fresh(home, ".zhafantian"), "profile.txt"), "runs=7\n");
+            string save = Path.Combine(Fresh(home, "saves"), "profile.sav");
+            Profile p = new Profile(save, Profile.LegacyFiles(appdata, home));
+            Check(p.data.runs == 3, "APPDATA legacy preferred");
+        }
+
+        // 4. 新档全坏且没有备份：另存现场，再走旧档
+        {
+            string home = Fresh(root, "case4");
+            File.WriteAllText(Path.Combine(Fresh(home, ".zhafantian"), "profile.txt"), V1);
+            string save = Path.Combine(Fresh(home, "saves"), "profile.sav");
+            File.WriteAllText(save, "garbage");
+            Profile p = new Profile(save, Profile.LegacyFiles("", home));
+            Check(File.Exists(save + ".corrupt"), "corrupt save kept aside");
+            Check(p.data.runs == 10, "fell back to legacy after corruption");
+        }
+
+        // 5. 什么都没有：新玩家
+        {
+            string home = Fresh(root, "case5");
+            string save = Path.Combine(Fresh(home, "saves"), "profile.sav");
+            Profile p = new Profile(save, Profile.LegacyFiles("", home));
+            Check(p.data.runs == 0 && p.migratedFrom == "" && !File.Exists(save), "fresh profile, nothing written");
+            Check(!Profile.LooksLikeLegacy("hello") && Profile.LooksLikeLegacy(V1), "legacy sniff");
+        }
+
+        // 6. 真实旧档（可选参数）：迁移后每个字段与直接解析一致
+        if (args.Length > 0 && File.Exists(args[0])) {
+            string text = File.ReadAllText(args[0]);
+            MetaData direct = new MetaData();
+            direct.Parse(text);
+            string home = Fresh(root, "case6");
+            File.WriteAllText(Path.Combine(Fresh(home, ".zhafantian"), "profile.txt"), text);
+            string save = Path.Combine(Fresh(home, "saves"), "profile.sav");
+            Profile p = new Profile(save, Profile.LegacyFiles("", home));
+            Check(p.migratedFrom != "", "real legacy migrated");
+            Check(p.data.Serialize() == direct.Serialize(), "real legacy: all fields identical after migration");
+            Profile q = new Profile(save, Profile.LegacyFiles("", home));
+            Check(q.data.Serialize() == direct.Serialize(), "real legacy: identical after reopen");
+            Console.WriteLine("real legacy: runs=" + Convert.ToString(p.data.runs) + " wins=" + Convert.ToString(p.data.wins) + " bestAnte=" + Convert.ToString(p.data.bestAnte));
+        }
+
+        Console.WriteLine("save tests: " + Convert.ToString(checks) + " checks, " + Convert.ToString(fails) + " failed");
+        if (fails > 0) { Environment.Exit(1); }
+    }
+}

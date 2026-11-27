@@ -117,15 +117,27 @@
 ## 5. 局外系统
 
 ### 5.1 存档
-`~/.zhafantian/profile.txt`（Windows `%APPDATA%\zhafantian`），纯文本 key=value，向前兼容（未知键忽略、缺失键取默认）。写入走「临时文件 + 覆盖」。
-内容：总局数/胜场/最远底/最高单手、各牌组最高通关等级、已解锁最高加倍等级、成就位串、已买过法宝位串（图鉴）、无尽最远底、每日最好成绩、设置（静音）。
-设计为 Steam 云存档可直接同步的单文件。
+走公共层 `common/platform` 的 `AppPaths` + `SafeSave`（见 `src/view/Profile.zan`）：
+- 位置：macOS `~/Library/Application Support/Zhafantian/saves/profile.sav`；Windows `%APPDATA%\ZanGames\Zhafantian\saves\profile.sav`；Linux `~/.local/share/Zhafantian/saves/profile.sav`。设置在同目录 `settings.json`。`ZAN_DATA_DIR` 可整体改根目录。
+- 格式：SafeSave 信封（`ZSAVE 1 v=2 crc=… len=…`）+ key=value 正文；写临时档 → fsync → 旧档校验通过才转 `.bak` → 原子覆盖。读档依次试正式档 / `.bak` / `.tmp`；全坏时把现场改名 `.corrupt` 保留。
+- **旧档迁移**：新档不存在时，读旧版 `~/.zhafantian/profile.txt`（或 Windows `%APPDATA%\zhafantian\profile.txt`，及写到一半的 `.tmp`），写成新档后把旧档改名 `profile.txt.migrated`（不删）。v1 战绩照旧补发成就；旧档里的静音开关迁到设置。
+- 验证：`./test.sh` 里的 `build/save`（21 项：迁移、`.tmp` 迁移、Windows 位置优先、损坏另存、备份恢复、再次打开不重复迁移；本机有真实旧档时拷一份进临时目录逐字段比对）；另用临时 HOME 放一份真实旧档启动游戏本体，确认新档生成、旧档改名。
+- 内容：总局数/胜场/最远底/最高单手、各牌组最高通关等级、已解锁最高加倍等级、成就位串、图鉴位串、无尽最远底、每日最好成绩。Steam Auto-Cloud 配 `saves/` 目录即可。
 
-### 5.2 成就（35 个，游戏内；Steam 接入后 1:1 映射为 `ACH_<id>`）
+### 5.2 成就（35 个，游戏内；Steam 1:1 映射为 `ACH_0`…`ACH_34`）
 每个成就可能解锁法宝 / 牌组。完整表见 `src/game/Meta.zan` 的 `Achievement`。
+游戏内解锁时经 `common/steam` 的 `AchievementMap` 推给 Steam；启动时把本地已得成就补推一次（幂等）。没有 Steam 库 / 客户端时空操作，本地照常解锁。统计：`runs` / `wins` / `best_ante`（Steamworks 后台需建同名 INT 统计）。
 
 ### 5.3 图鉴
 法宝图鉴：已解锁 / 已用过 / 未解锁（显示解锁条件）。牌组、Boss 规矩同。
+
+### 5.4 设置 / 暂停 / 手柄
+- Esc / 手柄 Start 打开暂停菜单（继续 / 设置 / 放弃本局 / 退出）；Steam Overlay 打开时自动暂停。主菜单也有「设置」。
+- 设置：显示模式（窗口 / 无边框全屏；Windows 另有独占）、窗口大小（显示器枚举 + 1280/1600/1920 保底）、帧率上限（跟随刷新 / 30–144）、主音量 / 音乐 / 音效 / 语音 / 静音、语言（简中 / English）、7 个动作改键（冲突自动互换，方向键与 Esc 保留给导航）、手柄确认键（南 / 东）。F11 切全屏。
+- 本地化：`src/view/Strings.zan` 内嵌 zh / en 两个包，经 `Platform.Loc` 查表；目前覆盖设置、暂停、按键名、提示条，其余界面仍中文直写。
+- 手柄：`common/input` 的 `FocusNav`（没用 `KitFocus`：本作不引 `common/kit`）。所有按钮、悬停区（法宝、消耗品、商品、图鉴、成就行）、手牌都登记焦点；确认键 = 在焦点处点一下，所以各界面原有鼠标逻辑不改就能用手柄。快捷：Y 出牌、X 换牌、LB 排序、RB 牌组、View 规则、B 返回/取消选择、Start 暂停。用手柄时底部显示按钮提示（按布局区分 Xbox / PS / Switch），键盘时显示当前绑定的键。
+- 自测：`./padtest.sh`（虚拟 Xbox 手柄只按按钮走完 暂停→设置改音量→开局→选牌/出牌/换牌→结算→集市购买→下一关→暂停放弃；同时用假 steam_api 库验证成就写入与 Overlay 暂停）。
+
 
 ## 6. 数值框架
 
@@ -204,20 +216,28 @@
 | 游戏内成就 | ✅ 35 |
 | 图鉴 / 收藏 | ✅ |
 | 存档持久化 | ✅ |
-| 设置菜单（音量分轨、全屏、窗口尺寸） | ❌ 仅静音 |
+| 存档：用户数据目录 + 原子写 + 校验 + 备份 + 旧档迁移 | ✅ 实测（`build/save` 21 项 + 临时 HOME 启动迁移） |
+| 设置菜单（显示模式、窗口大小、帧率上限、四路音量、语言、改键） | ✅ 实测（手柄自测改音量；界面截图核对）；全屏切换在本机未人工看过 |
+| 暂停菜单、Overlay 自动暂停 | ✅ 实测（假 steam_api 推 Overlay 事件） |
+| Steam 成就映射（35 个 `ACH_<id>`）/ 统计 | ✅ 用假库实测；⚠ 真 Steam 客户端 + 真 AppID 未测（`Plat.SteamAppId` 仍为 0） |
+| Steam 云存档 | ⚠ 只需后台配 Auto-Cloud 路径（见 5.1），未实测 |
+| 富状态 | ❌ |
+| 手柄全流程 + 按键提示 | ✅ 虚拟手柄实测；⚠ 没有接真手柄（本机无手柄），没有震动 |
 | 教学关 / 新手引导 | ❌ 仅规则页 |
-| 英文本地化 | ❌ |
-| Steam 成就 / 云存档 / 富状态 | ❌ 等 Steamworks 绑定 |
-| 手柄支持（Steam Deck 验证） | ❌ |
-| Windows 构建 + 签名、macOS 公证 | ⚠ 脚本有，证书未配 |
+| 英文本地化 | ⚠ 只有设置 / 暂停 / 提示；牌型、法宝、规则等正文未翻译 |
+| 字体授权 | ❌ 目前用引擎自带字体渲染中文；商用需换 OFL 字体（Noto Sans SC 等）并用 `common/platform/tools/bake_cjk_font_ofl.py` 烘焙 |
+| macOS 打包（`tools/release/package-mac.sh`：universal arm64+x64 .app / zip，ad-hoc 签名） | ✅ `--smoke 8` 通过（.app 17M、zip 5.9M；用临时 HOME 放旧档，包内程序启动即完成迁移）；⚠ Developer ID 签名 + 公证需要开发者账号；⚠ 交叉目标构建的画面未人工看过（tools/release 已知问题 1） |
+| Windows / Linux 构建 | ❌ zan-lang 交叉编译目前失败（见 tools/release/README.md），需在对应系统本机构建，未做 |
 | 商店页素材：胶囊图、截图、预告片 | ⚠ 有截图巡演 |
 | 音乐：多首曲目（菜单 / 对局 / Boss） | ⚠ 1 首程序化 |
 
 ## 9. 引擎需求（Zan，需要引擎侧提供）
 
-1. **Steamworks 绑定**：成就、云存档、富状态、Overlay。（另有会话摸底中）
-2. **全屏 / 窗口尺寸切换 API**（`GuiHost` 运行中切换），设置菜单需要。
-3. **手柄输入**（XInput / SDL GameController 等价物），Steam Deck 验证需要。
-4. **原子文件写入**（`File.Replace` 或 rename 覆盖），防存档写坏。目前用写临时文件再覆盖近似。
+1. ~~Steamworks 绑定~~ → 已由 `common/steam` 提供（运行期加载，失败空操作）。富状态未覆盖。
+2. ~~全屏 / 窗口尺寸切换~~ → 已由 `common/platform` 的 `Display` 提供（macOS 实测，Windows / Linux 未上机）。
+3. ~~手柄输入~~ → 已由 `common/input` 提供（三平台后端都没接过真手柄）。
+4. ~~原子文件写入~~ → 已由 `common/platform` 的 `SafeSave` 提供。
 5. **本地日期 API**（年月日），每日挑战种子需要；目前用 Unix 毫秒 / 86400000 推算 UTC 日。
 6. **IME / 英文字体回退**，本地化需要确认字体覆盖。
+7. **宿主在窗口被遮挡时只 Update 不 Render**：焦点导航必须在绘制时处理按键（本作已这样做）；自动化测试要求窗口可见。
+8. **Windows / Linux 交叉编译**（`Zan.Gui` Win32 后端 `AtomicInt`、musl 静态链接），上架三平台需要。

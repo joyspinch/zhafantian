@@ -25,12 +25,13 @@
 
 ```bash
 ./build.sh                 # 开发版 → build/zhafantian
-./package-mac.sh           # 发布版 → dist/炸翻天.app + dist/炸翻天-mac.zip
-./test.sh                  # 逻辑单元测试（数据表、牌型、每件法宝 × 每条规矩、存档往返）
+./package-mac.sh           # 旧的简易打包（仅 arm64）→ dist/；正式发行用 ../tools/release/package-mac.sh（universal、Info.plist、dmg、--smoke）
+./test.sh                  # 逻辑单元测试（数据表、牌型、每件法宝 × 每条规矩、存档往返）+ 存档文件层（旧档迁移、损坏回退）
+./padtest.sh [截图目录]    # 虚拟手柄 + 假 Steam 库全流程自测（需要窗口可见）
 ./sim.sh                   # 平衡仿真：牌组 × 加倍矩阵 + 健全性断言（ZFT_SIM_RUNS=每格局数，默认 60）
 ```
 
-Windows：`zanc src --auto-stdlib --package-project <zan-lang> --publish -o zhafantian.exe`。
+构建会引用 `../common/platform/src`、`../common/steam/src`、`../common/input/src`（只读）。Windows 需在 Windows 上用 `build.sh`（Git Bash）或 `tools/release/package-win.ps1` 构建。
 
 > macOS 首次构建如报 `_zan_gui_composite_surface` 未定义，是 zan-lang 仓库里预置的 macOS 驱动过旧，先在 zan-lang 下运行 `scripts/build_macos_gui.sh macos-arm64`。
 
@@ -53,7 +54,7 @@ src/main.zan 入口 + 巡演/自动驾驶/图标渲染
 tests/sim.zan 平衡仿真    tests/unit.zan 单元测试
 ```
 
-存档：`~/.zhafantian/profile.txt`（Windows 为 `%APPDATA%\zhafantian`），key=value 文本，v1 老存档自动迁移。
+存档：`~/Library/Application Support/Zhafantian/saves/profile.sav`（Windows `%APPDATA%\ZanGames\Zhafantian\saves`，Linux `~/.local/share/Zhafantian/saves`），原子写 + 校验 + `.bak`；旧版 `~/.zhafantian/profile.txt` 首次启动自动迁移（旧档改名 `.migrated` 保留）。设置在同目录 `settings.json`。Esc / 手柄 Start 打开暂停与设置。
 
 ## 上架前待办
 

@@ -12,10 +12,12 @@ public partial class Game {
     double tipX; double tipY;
 
     public bool Hit(double x, double y, double w, double h) {
+        this.NavReg(null, x, y, w, h);
         return this.mx >= x && this.mx < x + w && this.my >= y && this.my < y + h;
     }
-    // 即时模式按钮：绘制并返回是否被点击
+    // 即时模式按钮：绘制并返回是否被点击（禁用的按钮也登记焦点，手柄能停在上面看）
     public bool Btn(double x, double y, double w, double h, string label, int col, bool enabled, double size) {
+        this.NavReg("b:" + label + "@" + Convert.ToString((int)x) + "," + Convert.ToString((int)y), x, y, w, h);
         bool hov = enabled && this.Hit(x, y, w, h);
         Art.Button(x, y, w, h, label, col, enabled, hov, 0, size);
         if (hov && this.clicked) {
@@ -31,13 +33,17 @@ public partial class Game {
 
     public void Draw() {
         this.tipTitle = null;
-        bool overlay = this.showDeck || this.showRules || this.showCollection || this.showAch;
+        this.NavFrameBegin();
+        this.NavPre();
+        bool overlay = this.showDeck || this.showRules || this.showCollection || this.showAch || this.Paused();
+        int top = this.TopOverlay();
+        this.navOn = top < 0;
         bool click = this.clicked;
         if (overlay) { this.clicked = false; }
         double sx = this.fx.shakeX; double sy = this.fx.shakeY;
         G.tx = G.tx + sx * G.k; G.ty = G.ty + sy * G.k;
         Art.Background(this.time);
-        if (overlay) { this.overlayClick = click; }
+        if (overlay && !this.Paused()) { this.overlayClick = click; } else { this.overlayClick = false; }
         if (this.state == SMenu) { this.DrawMenu(); }
         else if (this.state == SBlind) { this.DrawTopBar(); this.DrawBlindSelect(); }
         else if (this.state == SPlay || this.state == SScore) { this.DrawPlay(); }
@@ -46,14 +52,24 @@ public partial class Game {
         else if (this.state == SOver) { this.DrawPlay(); this.DrawOver(false); }
         else if (this.state == SWin) { this.DrawTopBar(); this.DrawOver(true); }
         if (this.state == SPlay || this.state == SScore) { this.DrawBossBanner(); }
-        if (this.showDeck && (this.state == SPlay || this.state == SShop || this.state == SBlind)) { this.tipTitle = null; this.DrawDeckOverlay(); }
-        if (this.showRules) { this.tipTitle = null; this.DrawRulesOverlay(); }
-        if (this.showCollection) { this.tipTitle = null; this.DrawCollectionOverlay(); }
-        if (this.showAch) { this.tipTitle = null; this.DrawAchOverlay(); }
+        if (this.showDeck && (this.state == SPlay || this.state == SShop || this.state == SBlind)) { this.navOn = top == 0; this.tipTitle = null; this.DrawDeckOverlay(); }
+        if (this.showRules) { this.navOn = top == 1; this.tipTitle = null; this.DrawRulesOverlay(); }
+        if (this.showCollection) { this.navOn = top == 2; this.tipTitle = null; this.DrawCollectionOverlay(); }
+        if (this.showAch) { this.navOn = top == 3; this.tipTitle = null; this.DrawAchOverlay(); }
         this.fx.Draw();
+        if (this.Paused()) {
+            // 暂停 / 设置浮层的按钮用本帧的点击
+            this.tipTitle = null;
+            this.navOn = true;
+            this.clicked = click;
+            if (this.showSettings) { this.DrawSettingsOverlay(); } else { this.DrawPauseOverlay(); }
+        }
+        this.navOn = false;
         this.DrawTooltip();
         this.DrawToast();
         this.DrawAchPopup();
+        this.DrawNavFocus();
+        this.DrawPadHints();
         this.fx.DrawFlash();
         this.clicked = false;
     }
@@ -67,7 +83,7 @@ public partial class Game {
         this.DrawPile();
         for (int i = 0; i < this.flying.Count; i = i + 1) { this.DrawSprite(this.flying[i], 0); }
         this.DrawPlayed();
-        if (this.state == SPlay) { this.HandleHandClick(); }
+        if (this.state == SPlay) { this.RegisterHand(); this.HandleHandClick(); }
         for (int i = 0; i < this.hand.Count; i = i + 1) {
             CardSprite s = this.hand[i];
             bool sel = i < this.round.selected.Count && this.round.selected[i];
@@ -343,9 +359,15 @@ public partial class Game {
     }
 
     public void ToggleMute() {
-        Sound.ToggleMute();
-        this.profile.data.muted = Sound.Muted();
-        this.profile.Save();
+        Plat.SetMuted(!Sound.Muted());
+        this.Toast(Sound.Muted() ? "已静音" : "声音已打开");
+    }
+
+    public void ToggleSort() {
+        if (this.state != SPlay) { return; }
+        this.sortBySuit = !this.sortBySuit;
+        this.SortHand();
+        this.LayoutHand();
     }
 
     public string AnteLabel() {
@@ -430,11 +452,7 @@ public partial class Game {
         if (this.Btn(HandCX - 166, y, 150, 46, "换牌", 0xFF2F5C9E, canD, 20)) { this.DoDiscard(); }
         if (this.Btn(HandCX + 16, y, 150, 46, "出牌", 0xFFD0452B, canP, 20)) { this.DoPlay(); }
         string sl = this.sortBySuit ? "按花色" : "按点数";
-        if (this.Btn(HandCX + 190, y + 6, 92, 36, sl, 0xFF5B4630, this.state == SPlay, 15)) {
-            this.sortBySuit = !this.sortBySuit;
-            this.SortHand();
-            this.LayoutHand();
-        }
+        if (this.Btn(HandCX + 190, y + 6, 92, 36, sl, 0xFF5B4630, this.state == SPlay, 15)) { this.ToggleSort(); }
         if (this.Btn(HandCX - 282, y + 6, 92, 36, Sound.Muted() ? "声音:关" : "声音:开", 0xFF5B4630, true, 15)) {
             this.ToggleMute();
         }

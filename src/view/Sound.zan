@@ -25,10 +25,13 @@ public class Sound {
     static AudioVoice musicVoice;
     static double musicGain = 0.32;
     public static double sfxGain = 0.8;
+    static bool forceMute;        // ZFT_MUTE=1：自动化 / 打图标时彻底静音
+    static double vMaster = 1.0;
+    static double vMusic = 1.0;
     static Rng rng;
 
     public static void Init() {
-        if (Environment.GetEnvironmentVariable("ZFT_MUTE") == "1") { Sound.muted = true; return; }
+        if (Environment.GetEnvironmentVariable("ZFT_MUTE") == "1") { Sound.muted = true; Sound.forceMute = true; return; }
         if (!Audio.Open()) { return; }
         Sound.rng = new Rng(4242);
         string dir = Path.Combine(Path.GetTempPath(), "zhafantian-sfx-v1");
@@ -82,12 +85,17 @@ public class Sound {
     }
     public static void StartMusic() {
         if (!Sound.ok || Sound.musicVoice != null) { return; }
-        Sound.musicVoice = Sound.music.PlayLooping(Sound.musicGain);
+        Sound.musicVoice = Sound.music.PlayLooping(Sound.musicGain * Sound.vMusic);
     }
-    public static bool ToggleMute() {
-        Sound.muted = !Sound.muted;
-        if (Sound.ok) { Audio.SetVolume(Sound.muted ? 0.0 : 1.0); }
-        return Sound.muted;
+    // 设置菜单的音量（0..1）。语音一路本作没有素材，只存设置。
+    public static void SetVolumes(double master, double music, double sfx, bool mute) {
+        Sound.vMaster = master;
+        Sound.vMusic = music;
+        Sound.sfxGain = 0.8 * sfx;
+        Sound.muted = mute || Sound.forceMute;
+        if (!Sound.ok) { return; }
+        Audio.SetVolume(Sound.muted ? 0.0 : master);
+        if (Sound.musicVoice != null) { Sound.musicVoice.SetGain(Sound.musicGain * music); }
     }
     public static bool Muted() { return Sound.muted; }
 

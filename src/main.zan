@@ -187,11 +187,19 @@ public class Loop : IGuiHostLoop {
     Game game;
     Director director;
     Autopilot pilot;
+    PadTest padTest;
     double speed = 1;
 
     public void Start(GuiHost host) {
+        if (!Plat.Init(host)) { host.RequestStop(); return; }   // Steam 要求经客户端重启
         Sound.Init();
         this.game = new Game();
+        Plat.AdoptLegacyMute(this.game.profile.data.muted);
+        Plat.ApplyAudio();
+        Plat.SyncAchievements(this.game.profile.data.ach);      // 补推本地已得成就（幂等）
+        if (this.game.profile.migratedFrom != "") { Console.WriteLine("[save] migrated " + this.game.profile.migratedFrom + " -> " + this.game.profile.path); }
+        Console.WriteLine("[boot] save=" + (this.game.profile.disabled ? "(disabled)" : this.game.profile.path) + "  settings=" + Plat.settings.path + "  steam=" + Plat.SteamStatus() + "  pad=" + Plat.PadStatus() + "  lang=" + Platform.Loc.Language());
+        if (this.game.profile.note != "") { Console.WriteLine("[save] " + this.game.profile.note); }
         string tour = Environment.GetEnvironmentVariable("ZFT_TOUR");
         if (tour != null && tour != "") { this.director = new Director(tour); }
         string ap = Environment.GetEnvironmentVariable("ZFT_AUTOPLAY");
@@ -199,40 +207,83 @@ public class Loop : IGuiHostLoop {
             this.pilot = new Autopilot(Convert.ToInt32(ap), Environment.GetEnvironmentVariable("ZFT_SHOTS"));
             this.speed = 12;
         }
+        string pt = Environment.GetEnvironmentVariable("ZFT_PADTEST");
+        if (pt != null && pt != "") { this.padTest = new PadTest(Environment.GetEnvironmentVariable("ZFT_SHOTS")); this.speed = 3; }
     }
 
     public void Event(GuiHost host, int kind, int code) {
         Game g = this.game;
+        if (g == null) { return; }
+        if (this.padTest != null && (kind == 2 || kind == 4)) { return; }   // 手柄自测：不让机器上真实的鼠标键盘干扰
         if (kind == 2) {
             if (code == 0) { g.clicked = true; }
             else if (code == 1) { g.rclicked = true; }
         } else if (kind == 4) {
-            if (code == 27) {
-                if (g.showDeck || g.showRules || g.showCollection || g.showAch) {
-                    g.showDeck = false; g.showRules = false; g.showCollection = false; g.showAch = false;
-                } else if (g.state == Game.SMenu) { host.RequestStop(); } else { g.Go(Game.SMenu); }
-            } else if (code == 13 || code == 32) {
-                if (g.state == Game.SPlay) { g.DoPlay(); }
-            } else if (code == 68) {
-                if (g.state == Game.SPlay) { g.DoDiscard(); }
-            } else if (code == 77) {
-                g.ToggleMute();
-            }
+            Plat.NoteKeyboard();
+            if (Plat.rebind.Listening()) { g.RebindResult(Plat.rebind.Feed(code)); return; }
+            if (code == 27) { g.Escape(); return; }
+            if (code >= 37 && code <= 40) { Plat.nav.FeedKey(code); return; }
+            if (Plat.nav.visible && (code == 13 || code == 32)) { Plat.nav.FeedKey(13); return; }
+            if (Plat.IsKey("fullscreen", code)) { Plat.ToggleFullscreen(); return; }
+            if (Plat.IsKey("mute", code)) { g.ToggleMute(); return; }
+            if (g.Paused()) { return; }
+            if (Plat.IsKey("rules", code)) { g.showRules = !g.showRules; return; }
+            if (g.Blocked()) { return; }
+            this.Action(g, code);
         }
+    }
+
+    // 对局快捷键（键盘按绑定，手柄按固定按钮）
+    void Action(Game g, int code) {
+        if (Plat.IsKey("play", code)) { if (g.state == Game.SPlay) { g.DoPlay(); } }
+        else if (Plat.IsKey("discard", code)) { if (g.state == Game.SPlay) { g.DoDiscard(); } }
+        else if (Plat.IsKey("sort", code)) { g.ToggleSort(); }
+        else if (Plat.IsKey("deck", code)) {
+            if (g.state == Game.SPlay || g.state == Game.SShop || g.state == Game.SBlind) { g.showDeck = true; }
+        }
+    }
+
+    // 手柄：南/东由焦点导航处理（确认 / 返回），其余按钮是快捷键
+    void PadButtons(Game g) {
+        if (Plat.PadPressed(Plat.PStart)) { g.Escape(); return; }
+        if (Plat.PadPressed(Plat.BackBtn())) {
+            if (g.Blocked()) { g.Escape(); }
+            else if (g.selConsumable >= 0 || g.selRelic >= 0) { g.selConsumable = -1; g.selRelic = -1; }
+            else if (g.state == Game.SPlay) { g.rclicked = true; }
+            return;
+        }
+        if (Plat.PadPressed(Plat.PBack)) { if (!g.Paused()) { g.showRules = !g.showRules; } return; }
+        if (g.Blocked()) { return; }
+        if (Plat.PadPressed(Plat.PNorth)) { this.Action(g, Plat.settings.Keys("play").Count > 0 ? Plat.settings.Keys("play")[0] : -1); }
+        if (Plat.PadPressed(Plat.PWest) && g.state == Game.SPlay) { g.DoDiscard(); }
+        if (Plat.PadPressed(Plat.PLB)) { g.ToggleSort(); }
+        if (Plat.PadPressed(Plat.PRB)) { this.Action(g, Plat.settings.Keys("deck").Count > 0 ? Plat.settings.Keys("deck")[0] : -1); }
     }
 
     public void FixedUpdate(GuiHost host, int dt) { }
 
     public void Update(GuiHost host, int dt) {
         Game g = this.game;
-        g.mx = G.MouseX(host.MouseX());
-        g.my = G.MouseY(host.MouseY());
+        if (g == null) { return; }
+        Plat.Wait();
         double sec = dt / 1000.0;
         if (sec > 0.05) { sec = 0.05; }
         if (sec <= 0) { sec = 1.0 / 60.0; }
+        if (this.padTest != null) { this.padTest.Tick(g, sec); }   // 先按虚拟手柄，再让 Pads 读到
+        Plat.Frame(sec);
+        if (Plat.QuitRequested() || g.quit) { g.profile.Save(); host.RequestStop(); return; }
+        if (Plat.overlayPending) { Plat.overlayPending = false; g.OpenPause(true); }
+        double rx = G.MouseX(host.MouseX());
+        double ry = G.MouseY(host.MouseY());
+        if (this.padTest == null) { Plat.nav.Mouse(rx, ry); }   // 鼠标一动就退出焦点模式（手柄自测时忽略机器上真实的鼠标）
+        if (!Plat.nav.visible) { g.mx = rx; g.my = ry; }          // 焦点模式下「鼠标」停在焦点控件上（见 Game.NavPre）
+        this.PadButtons(g);
+        g.TickMenus(sec);
         if (this.director != null) {
             if (this.director.Tick(g, host)) { host.RequestStop(); }
         }
+        if (this.padTest != null && this.padTest.done) { host.RequestStop(); }
+        if (g.Paused()) { return; }   // 暂停：动画与流程都停
         sec = sec * this.speed;
         if (this.pilot != null) {
             if (this.pilot.Tick(g, sec)) { host.RequestStop(); }
@@ -252,6 +303,7 @@ public class Loop : IGuiHostLoop {
             if (this.iconFrames == 12) { Snap.Window(icon); host.RequestStop(); }
             return;
         }
+        if (this.game == null) { return; }
         try {
             this.game.Draw();
         } catch (Exception e) {
@@ -279,7 +331,10 @@ public class Loop : IGuiHostLoop {
         if (G.PushBox(x + s * 0.8, y + s * 0.2, s * 0.2, s * 0.2, 1, -12, 1)) { Art.Seal(s * 0.1, s * 0.1, s * 0.19, 1, "管上"); G.PopBox(); }
     }
 
-    public void Stop(GuiHost host) { }
+    public void Stop(GuiHost host) {
+        if (this.game != null) { this.game.profile.Save(); }
+        Plat.Shutdown();
+    }
 }
 
 public class App {

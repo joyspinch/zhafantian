@@ -1,0 +1,175 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using Gui;
+using Platform;
+using Steam;
+using Pad;
+
+namespace Zft;
+
+// 与公共层（common/platform · steam · input）的接缝：设置、改键、限帧、Steam、手柄、焦点导航。
+// 游戏代码只经由这里碰公共层，便于将来换实现。
+public class Plat {
+    // TODO 上架：换成 Steamworks 后台分配的 AppID。为 0 时只用 Steam.Init（开发期靠 steam_appid.txt / 由 Steam 启动）。
+    public const uint SteamAppId = 0u;
+    public const string Studio = "ZanGames";
+    public const string GameDir = "Zhafantian";
+
+    public static Settings settings;
+    public static KeyRebind rebind;
+    public static FrameLimiter limiter;
+    public static AchievementMap ach;
+    public static FocusNav nav;
+    public static GuiHost host;
+    public static VirtualBackend vpad;     // ZFT_PADTEST 时的虚拟手柄
+    public static bool automation;
+    public static bool overlayPending;     // Steam 界面刚打开，主循环据此暂停
+
+    // 可重绑定的动作（顺序 = 设置界面顺序）
+    public static string[] Actions = new string[] { "play", "discard", "sort", "deck", "rules", "mute", "fullscreen" };
+
+    static bool Has(string env) { string v = Environment.GetEnvironmentVariable(env); return v != null && v != ""; }
+
+    // 返回 false 表示应立即退出（Steam 要求经客户端重启）。
+    public static bool Init(GuiHost h) {
+        Plat.host = h;
+        AppPaths.Init(Plat.Studio, Plat.GameDir);
+        Plat.automation = Has("ZFT_AUTOPLAY") || Has("ZFT_TOUR") || Has("ZFT_PADTEST");
+        string sp;
+        if (Has("ZFT_PROFILE")) { sp = Path.Combine(Environment.GetEnvironmentVariable("ZFT_PROFILE"), "settings.json"); }
+        else if (Plat.automation && !Has("ZAN_DATA_DIR")) {
+            // 自动化不碰玩家设置：每次用一份干净的临时设置
+            sp = Path.Combine(Path.GetTempPath(), "zft-auto-settings.json");
+            SafeSave.Delete(sp);
+        } else { sp = AppPaths.SettingsFile(); }
+        Settings s = new Settings(sp);
+        s.DefaultBinding("play", Vk.Enter, Vk.Space);
+        s.DefaultBinding("discard", Vk.D);
+        s.DefaultBinding("sort", Vk.S);
+        s.DefaultBinding("deck", Vk.Tab);
+        s.DefaultBinding("rules", Vk.Letter("h"));
+        s.DefaultBinding("mute", Vk.Letter("m"));
+        s.DefaultBinding("fullscreen", Vk.F11);
+        s.Load();
+        Plat.settings = s;
+        Tr.Install();
+
+        // Steam：找不到库 / 客户端没开时自动降级为空操作
+        if (Plat.SteamAppId != 0u) {
+            Steam.InitOrRestart(Plat.SteamAppId);
+            if (Steam.RestartRequested) { return false; }
+        } else if (!Plat.automation || Has("ZFT_STEAMTEST")) {
+            Steam.Init(0u);
+        }
+        Steam.OnOverlayChanged = (bool on) => { if (on) { Plat.overlayPending = true; } };
+        Plat.ach = AchievementMap.Sequential("ACH_", Achievement.Count);
+
+        // 语言：玩家选过就用玩家的；否则跟随 Steam；都没有用中文
+        string lang = s.language;
+        if (lang != "zh" && lang != "en") {
+            string loc = Steam.Locale("");
+            lang = loc.StartsWith("en") ? "en" : "zh";
+            s.language = lang;
+        }
+        Loc.SetLanguage(lang);
+
+        Plat.rebind = new KeyRebind(s, null);
+        // 方向键与 Esc 留给菜单导航
+        Plat.rebind.reserved.Add(Vk.Up); Plat.rebind.reserved.Add(Vk.Down); Plat.rebind.reserved.Add(Vk.Left); Plat.rebind.reserved.Add(Vk.Right);
+        Plat.limiter = new FrameLimiter(s.fpsCap);
+
+        if (Has("ZFT_PADTEST")) {
+            Plat.vpad = new VirtualBackend();
+            Pads.Init(Plat.vpad);
+            Plat.vpad.Connect(0, Layout.Xbox, "Virtual Xbox Pad");
+        } else {
+            Pads.Init();
+        }
+        Pads.swapConfirm = s.GetInt("padConfirmEast", 0) == 1;
+        Plat.nav = new FocusNav();
+        Plat.nav.padEnabled = false;   // 由 Plat.Frame 喂入
+        if (!Plat.automation) { Display.Apply(h, s); }
+        return true;
+    }
+
+    // 旧存档里的静音开关迁移到设置（只在第一次有设置文件时）
+    public static void AdoptLegacyMute(bool muted) {
+        if (Plat.settings.fresh) { Plat.settings.muted = muted; if (!Plat.automation) { Plat.settings.Save(); } }
+    }
+
+    public static void ApplyAudio() {
+        Settings s = Plat.settings;
+        Sound.SetVolumes(s.master, s.music, s.sfx, s.muted);
+    }
+
+    public static void SetMuted(bool m) { Plat.settings.muted = m; Plat.ApplyAudio(); Plat.settings.Save(); }
+
+    public static bool IsKey(string action, int code) { return Plat.settings.Keys(action).IndexOf(code) >= 0; }
+
+    public static string KeyLabel(string action) {
+        List<int> k = Plat.settings.Keys(action);
+        string r = "";
+        for (int i = 0; i < k.Count; i = i + 1) { r = r + (i > 0 ? " / " : "") + KeyNames.Display(k[i]); }
+        return r == "" ? "—" : r;
+    }
+
+    public static bool ConfirmEast() { return Pads.swapConfirm; }
+    public static void SetConfirmEast(bool v) { Pads.swapConfirm = v; Plat.settings.SetInt("padConfirmEast", v ? 1 : 0); Plat.settings.Save(); }
+
+    public static void ToggleFullscreen() {
+        Plat.settings.windowMode = Display.Toggle(Plat.host);
+        Plat.settings.Save();
+    }
+
+    // ---- 每帧 ----
+    public static void Frame(double sec) {
+        Steam.Pump();
+        Pads.Update(sec);
+        // 手柄方向 / 确认喂给焦点导航（它在下一次绘制开头统一处理，避免两次 Update 一次绘制时丢按键）
+        Gamepad g = Pads.Any();
+        if (g.connected) {
+            if (g.NavRepeat(Btn.Up)) { Plat.nav.FeedDir(0); }
+            if (g.NavRepeat(Btn.Down)) { Plat.nav.FeedDir(1); }
+            if (g.NavRepeat(Btn.Left)) { Plat.nav.FeedDir(2); }
+            if (g.NavRepeat(Btn.Right)) { Plat.nav.FeedDir(3); }
+            if (g.Pressed(Pads.ConfirmButton())) { Plat.nav.FeedConfirm(); }
+        }
+        if (!Plat.automation) { Display.Update(Plat.host); }
+    }
+    public static void Wait() { if (!Plat.automation) { Plat.limiter.Wait(); } }
+    public static bool QuitRequested() { return Steam.QuitRequested; }
+    public static string SteamStatus() { return (Steam.Active ? "active" : "inactive") + " (" + Steam.Status + ")"; }
+    public static string PadStatus() { return Pads.BackendName() + ", pads=" + Convert.ToString(Pads.Count()); }
+
+    // ---- 成就 / 统计 ----
+    public static void SyncAchievements(bool[] got) { Plat.ach.SyncFrom(got); }
+    public static void Unlock(int id) { Plat.ach.Unlock(id); }
+    public static void RunEnded(MetaData m) {
+        Steam.SetStat("runs", m.runs);
+        Steam.SetStat("wins", m.wins);
+        Steam.SetStat("best_ante", m.bestAnte);
+        Steam.StoreStats();
+    }
+
+    // ---- 手柄 ----
+    public const int PSouth = 0; public const int PEast = 1; public const int PWest = 2; public const int PNorth = 3;
+    public const int PLB = 4; public const int PRB = 5; public const int PBack = 8; public const int PStart = 9;
+    public static bool PadPressed(int b) {
+        Gamepad g = Pads.Any();
+        return g.connected && g.Pressed(b);
+    }
+    public static bool UsingPad() { return Pads.UsingPad(); }
+    public static void NoteKeyboard() { Pads.NoteKeyboard(); }
+    public static int ConfirmBtn() { return Pads.ConfirmButton(); }
+    public static int BackBtn() { return Pads.BackButton(); }
+    public static string PadLabel(int b) { return Glyph.Label(Pads.ActiveLayout(), b); }
+    public static int PadColor(int b) { return Glyph.Color(Pads.ActiveLayout(), b); }
+    public static int PadTextColor(int b) { return Glyph.TextColor(Pads.ActiveLayout(), b); }
+
+    public static void Shutdown() {
+        if (Plat.settings != null) { Plat.settings.Save(); }
+        Steam.Shutdown();
+        Pads.Shutdown();
+    }
+}

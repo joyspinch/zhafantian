@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+public delegate void FakeSteamIntFn(int v);
+public delegate int FakeSteamGetAchFn(string name);
+
+// ZFT_STEAMTEST=<假 libsteam_api 路径>（common/steam/tests 的 fake_steam_api.c 编出来的库，同时设 ZAN_STEAM_LIB 为同一路径）：
+// 验证成就经映射写到 Steam、Overlay 打开时自动暂停。
+public class SteamProbe {
+    nint lib;
+    public SteamProbe(string path) { this.lib = Interop.Load(path); }
+    public bool Ok() { return this.lib != 0; }
+    public void Overlay(bool on) { FakeSteamIntFn f = (FakeSteamIntFn)Interop.Symbol(this.lib, "FakeSteam_PushOverlay"); f(on ? 1 : 0); }
+    public int Ach(string n) { FakeSteamGetAchFn f = (FakeSteamGetAchFn)Interop.Symbol(this.lib, "FakeSteam_GetAch"); return f(n); }
+}
+
+// 手柄全流程自测：ZFT_PADTEST=1 时接一个虚拟 Xbox 手柄（common/input 的 VirtualBackend），
+// 只通过「按手柄按钮」操作游戏：菜单 → 设置改音量 → 开局 → 选牌/出牌/换牌 → 结算 → 集市买东西 →
+// 下一关 → 暂停菜单放弃本局。每一步都检查游戏状态，失败打印 FAIL 并以非 0 退出。
+public class PadTest {
+    const int BSouth = 0; const int BEast = 1; const int BWest = 2; const int BNorth = 3;
+    const int BStart = 9; const int BUp = 12; const int BDown = 13; const int BLeft = 14; const int BRight = 15;
+
+    public bool done;
+    public int fails;
+    string shots;
+    int stage;
+    int held = -1;
+    double cool;
+    double timer;
+    int attempts;
+    Dictionary<string, string> edges = new Dictionary<string, string>();
+    string pendKey;
+    int pendDir;
+    string graphTarget = "";
+    int graphState = -1;
+
+    // 广搜：从 from 出发，沿已知边找到 target 的第一步；找不到就走向最近的「有未试方向」的节点。
+    int Plan(string from, string target, int[] pref) {
+        List<string> q = new List<string>(); List<int> first = new List<int>();
+        List<string> seen = new List<string>();
+        q.Add(from); first.Add(-1); seen.Add(from);
+        int head = 0;
+        while (head < q.Count) {
+            string n = q[head]; int f = first[head]; head = head + 1;
+            for (int k = 0; k < 4; k = k + 1) {
+                int d = pref[k];
+                string key = n + "|" + Convert.ToString(d);
+                string to = null;
+                if (!this.edges.TryGetValue(key, out to)) { return f < 0 ? d : f; }   // 未试过的方向：先去试
+                if (to == target) { return f < 0 ? d : f; }
+                if (seen.IndexOf(to) < 0) { seen.Add(to); q.Add(to); first.Add(f < 0 ? d : f); }
+            }
+        }
+        return pref[0];
+    }
+    int stuck;
+    bool axisFlip;
+    int presses;
+    int plays;
+    int discards;
+    int bought;
+    int startAnte;
+    double before;
+    bool boughtHere;
+
+    SteamProbe steam;
+    public PadTest(string shots) {
+        this.shots = shots;
+        string st = Environment.GetEnvironmentVariable("ZFT_STEAMTEST");
+        if (st != null && st != "") { this.steam = new SteamProbe(st); }
+    }
+
+    void Log(string s) { Console.WriteLine("[padtest] " + s); }
+    void Fail(string s) { this.fails = this.fails + 1; this.Log("FAIL: " + s); }
+    void Shot(string name) { if (this.shots != null && this.shots != "") { Snap.Window(this.shots + "/pad-" + name + ".png"); } }
+
+    int pressDraw;
+    double stall;
+    Game game;
+    void Press(int b) { Plat.vpad.Press(0, b); this.held = b; this.presses = this.presses + 1; this.pressDraw = this.game.drawCount; }
+
+    // 让焦点走到 key 前缀对应的控件上并按确认；返回 true 表示已按下确认
+    bool NavTo(Game g, string prefix, int nth) {
+        int idx = -1; int seen = 0;
+        for (int i = 0; i < g.navLastKeys.Count; i = i + 1) {
+            string k = g.navLastKeys[i];
+            bool m = prefix.StartsWith("~") ? k.Contains(prefix.Substring(1)) : k.StartsWith(prefix);
+            if (m) { if (seen == nth) { idx = i; break; } seen = seen + 1; }
+        }
+        if (idx < 0) { return false; }
+        this.attempts = this.attempts + 1;
+        if (this.attempts > 80) { this.Fail("cannot reach " + prefix + " #" + Convert.ToString(nth) + " in stage " + Convert.ToString(this.stage)); this.attempts = 0; this.stage = 99; return false; }
+        double tx = g.navLastRects[idx * 4] + g.navLastRects[idx * 4 + 2] / 2;
+        double ty = g.navLastRects[idx * 4 + 1] + g.navLastRects[idx * 4 + 3] / 2;
+        double[] r = new double[4];
+        if (!Plat.nav.visible || !Plat.nav.FocusRect(r)) {
+            if (this.attempts > 66) { this.Log("dbg hidden vis=" + (Plat.nav.visible ? "1" : "0") + " focus=" + Convert.ToString(Plat.nav.focus) + " navCount=" + Convert.ToString(Plat.nav.Count()) + " state=" + Convert.ToString(Plat.vpad.State(0).buttons[BDown] ? 1 : 0)); }
+            this.Press(BDown);
+            return false;
+        }
+        string fk = g.navLastKeys.Count > Plat.nav.focus && Plat.nav.focus >= 0 ? g.navLastKeys[Plat.nav.focus] : "";
+        if (this.attempts > 66) { this.Log("dbg target=" + g.navLastKeys[idx] + " idx=" + Convert.ToString(idx) + " focus=" + Convert.ToString(Plat.nav.focus) + " key=" + fk + " fr=" + Convert.ToString((int)r[0]) + "," + Convert.ToString((int)r[1]) + " dir=" + Convert.ToString(this.pendDir) + " vis=" + (Plat.nav.visible ? "1" : "0") + " n=" + Convert.ToString(g.navLastKeys.Count) + "/" + Convert.ToString(Plat.nav.Count())); }
+        if (Plat.nav.focus == idx) {
+            this.attempts = 0;
+            this.Press(Plat.ConfirmBtn());
+            return true;
+        }
+        // 原地不动或来回横跳（A→B→A）时换一个轴
+        // 在线学习焦点图：记录「在 A 按方向 d 到了 B」，再在已知图上广搜到目标；不知道就先试探向目标的方向
+        if (this.pendKey != null) { this.edges[this.pendKey + "|" + Convert.ToString(this.pendDir)] = fk; this.pendKey = null; }
+        string tk = g.navLastKeys[idx];
+        if (this.graphTarget != tk || this.graphState != g.state) { this.edges.Clear(); this.graphTarget = tk; this.graphState = g.state; }
+        double dx = tx - (r[0] + r[2] / 2); double dy = ty - (r[1] + r[3] / 2);
+        int[] pref = Math.Abs(dx) > Math.Abs(dy)
+            ? new int[] { dx > 0 ? 3 : 2, dy > 0 ? 1 : 0, dy > 0 ? 0 : 1, dx > 0 ? 2 : 3 }
+            : new int[] { dy > 0 ? 1 : 0, dx > 0 ? 3 : 2, dx > 0 ? 2 : 3, dy > 0 ? 0 : 1 };
+        int dir = this.Plan(fk, tk, pref);
+        this.pendKey = fk; this.pendDir = dir;
+        int[] bt = new int[] { BUp, BDown, BLeft, BRight };
+        this.Press(bt[dir]);
+        return false;
+    }
+
+    public void Tick(Game g, double dt) {
+        if (this.done) { return; }
+        this.game = g;
+        // 窗口被挡住时宿主可能只 Update 不绘制：等画面至少画过两帧（焦点导航在绘制时处理按键）再做下一步
+        if (this.held < 0 && g.drawCount < this.pressDraw + 2) {
+            this.stall = this.stall + dt;
+            if (this.stall > 10) { this.stall = 0; this.Log("waiting: window not rendering (hidden / screen locked?) stage " + Convert.ToString(this.stage)); }
+            return;
+        }
+        this.stall = 0;
+        // 每次只按一帧，下一帧松开（Pressed 是边沿）
+        if (this.held >= 0) { Plat.vpad.Release(0, this.held); this.held = -1; this.cool = 0.06; return; }
+        this.cool = this.cool - dt;
+        this.timer = this.timer + dt;
+        if (this.cool > 0) { return; }
+        if (this.timer > 900) { this.Fail("timeout in stage " + Convert.ToString(this.stage) + " state " + Convert.ToString(g.state)); this.stage = 99; }
+        int s = this.stage;
+        if (s == 0) {
+            if (g.stateTime < 0.5) { return; }
+            if (this.steam == null) { this.stage = 1; return; }
+            if (!this.steam.Ok()) { this.Fail("cannot load fake steam lib"); this.stage = 1; return; }
+            this.Log("steam: " + Plat.SteamStatus());
+            // 游戏内解锁成就 0、7 → 经 AchievementMap 写到 Steam；然后模拟 Shift+Tab 打开 Steam 界面
+            List<int> got = new List<int>(); got.Add(0); got.Add(7);
+            g.Achieve(got);
+            this.steam.Overlay(true);
+            this.stage = 50; this.cool = 0.5;
+            return;
+        }
+        if (s == 50) {
+            if (!g.showPause || !g.pausedByOverlay) { this.Fail("Steam overlay did not pause the game"); } else { this.Log("steam: overlay opened -> game paused"); }
+            this.Shot("00-overlay-pause");
+            this.steam.Overlay(false);
+            int a0 = this.steam.Ach("ACH_0"); int a7 = this.steam.Ach("ACH_7"); int a1 = this.steam.Ach("ACH_1");
+            if (a0 != 1 || a7 != 1 || a1 != 0) { this.Fail("steam achievements ACH_0/7/1 = " + Convert.ToString(a0) + "/" + Convert.ToString(a7) + "/" + Convert.ToString(a1)); }
+            else { this.Log("steam: ACH_0 and ACH_7 unlocked on fake Steam, ACH_1 untouched"); }
+            this.Press(Plat.BackBtn());   // 关掉暂停，继续原流程
+            this.stage = 1; this.cool = 0.3;
+            return;
+        }
+        if (s == 1) { this.Press(BStart); this.stage = 2; this.cool = 0.3; return; }                       // Start → 暂停菜单
+        if (s == 2) {
+            if (!g.showPause) { this.Fail("Start did not open pause"); }
+            this.Shot("01-pause");
+            if (this.NavTo(g, "b:" + Tr.T("pause.settings"), 0)) { this.stage = 3; this.cool = 0.3; }
+            return;
+        }
+        if (s == 3) {
+            if (!g.showSettings) { this.Fail("pause → settings did not open"); this.stage = 99; return; }
+            this.before = Plat.settings.master;
+            this.Shot("02-settings");
+            // 第 4 个「◀」= 主音量（显示模式、窗口大小、帧率之后）
+            if (this.NavTo(g, "b:◀", 3)) { this.stage = 4; this.cool = 0.3; }
+            return;
+        }
+        if (s == 4) {
+            if (Math.Abs(Plat.settings.master - (this.before - 0.1)) > 0.001) { this.Fail("master volume not lowered: " + Convert.ToString(Plat.settings.master)); }
+            else { this.Log("settings: master volume " + Convert.ToString(this.before) + " -> " + Convert.ToString(Plat.settings.master)); }
+            this.Press(Plat.BackBtn()); this.stage = 5; this.cool = 0.3; return;                         // 返回 → 关设置
+        }
+        if (s == 5) {
+            if (g.showSettings) { this.Fail("back did not close settings"); }
+            if (!g.showPause) { this.Fail("pause menu should remain after closing settings"); }
+            this.Press(Plat.BackBtn()); this.stage = 6; this.cool = 0.3; return;                         // 再返回 → 关暂停
+        }
+        if (s == 6) {
+            if (g.Paused()) { this.Fail("back did not close pause"); }
+            if (this.NavTo(g, "b:开 局", 0)) { this.stage = 7; this.cool = 0.5; }
+            return;
+        }
+        if (s == 7) {
+            if (g.state != Game.SBlind) { this.Fail("menu → start run failed, state " + Convert.ToString(g.state)); this.stage = 99; return; }
+            this.startAnte = g.run.ante;
+            this.Shot("03-blind");
+            this.stage = 8;
+            return;
+        }
+        if (s == 8) {
+            // 主循环：一直玩到第 2 底的集市买过东西
+            if (g.state == Game.SBlind) { if (this.NavTo(g, "b:开 打", 0)) { this.cool = 0.5; } return; }
+            if (g.state == Game.SPlay) { this.PlayTurn(g); return; }
+            if (g.state == Game.SScore) { return; }
+            if (g.state == Game.SCash) { if (g.stateTime > 0.7 && this.NavTo(g, "b:收下", 0)) { this.cool = 0.4; } return; }
+            if (g.state == Game.SShop) { this.ShopTurn(g); return; }
+            if (g.state == Game.SOver) { this.Log("run lost at ante " + Convert.ToString(g.run.ante) + " (fine for this test)"); this.stage = 10; return; }
+            return;
+        }
+        if (s == 9) {
+            // 对局中暂停 → 放弃本局 → 回主菜单
+            if (!g.showPause) { this.Press(BStart); this.cool = 0.3; return; }
+            this.Shot("06-pause-ingame");
+            if (this.NavTo(g, "b:" + Tr.T("pause.menu"), 0)) { this.stage = 10; this.cool = 0.4; }
+            return;
+        }
+        if (s == 10) {
+            if (g.state != Game.SMenu && g.state != Game.SOver) { this.Fail("abandon did not return to menu"); }
+            this.Finish();
+            return;
+        }
+        if (s == 99) { this.Finish(); }
+    }
+
+    void PlayTurn(Game g) {
+        if (g.stateTime < 0.8) { return; }
+        double bs;
+        int want = Bot.BestMask(g.run, g.round, out bs);
+        double need = g.round.target - g.round.score;
+        bool discard = this.discards == 0 && g.round.discardsLeft > 0;   // 至少测一次换牌
+        if (!discard && bs * g.round.playsLeft < need && g.round.discardsLeft > 0) { discard = Bot.DiscardMask(g.round) != 0; }
+        if (discard) { int dm = Bot.DiscardMask(g.round); if (dm != 0) { want = dm; } else { discard = false; } }
+        // 先把选择调成想要的样子：逐张导航过去按确认
+        for (int i = 0; i < g.round.hand.Count; i = i + 1) {
+            bool w = (want & (1 << i)) != 0;
+            if (g.round.selected[i] != w) { this.NavTo(g, "card" + Convert.ToString(i), 0); return; }
+        }
+        if (discard) {
+            int before = g.round.discardsLeft;
+            this.Press(BWest);
+            this.discards = this.discards + 1;
+            this.Log("discard via X (left " + Convert.ToString(before) + ")");
+        } else {
+            if (this.plays == 0) { this.Shot("04-selected"); }
+            this.Press(BNorth);
+            this.plays = this.plays + 1;
+        }
+        this.cool = 0.5;
+    }
+
+    void ShopTurn(Game g) {
+        if (g.stateTime < 0.5) { return; }
+        if (!this.boughtHere) {
+            for (int i = 0; i < 3; i = i + 1) {
+                if (g.shop.CanBuyRelic(g.run, i)) {
+                    // 法宝购买按钮按 x 排序登记：找第 i 个未售出的
+                    int nth = 0;
+                    for (int k = 0; k < i; k = k + 1) { if (!g.shop.sold[k]) { nth = nth + 1; } }
+                    if (this.NavTo(g, "~购买", nth)) { this.cool = 0.4; }
+                    return;
+                }
+            }
+            this.boughtHere = true;
+        }
+        if (g.run.relics.Count > 0 && this.bought == 0) { this.bought = g.run.relics.Count; this.Log("shop: bought relic via pad (" + Relic.Name(g.run.relics[0].id) + ")"); this.Shot("05-shop"); }
+        if (g.run.ante >= this.startAnte + 1 && this.plays > 0) {
+            this.Log("reached ante " + Convert.ToString(g.run.ante) + " shop; plays=" + Convert.ToString(this.plays) + " discards=" + Convert.ToString(this.discards));
+            this.stage = 9;
+            return;
+        }
+        if (this.NavTo(g, "b:下一关", 0)) { this.boughtHere = false; this.cool = 0.4; }
+    }
+
+    void Finish() {
+        if (this.plays == 0) { this.Fail("never played a hand"); }
+        if (this.discards == 0) { this.Fail("never discarded"); }
+        this.Log((this.fails == 0 ? "PASS" : "FAILED") + "  presses=" + Convert.ToString(this.presses) + " plays=" + Convert.ToString(this.plays) + " discards=" + Convert.ToString(this.discards) + " relicsBought=" + Convert.ToString(this.bought));
+        this.done = true;
+        if (this.fails > 0) { Environment.Exit(1); }
+    }
+}

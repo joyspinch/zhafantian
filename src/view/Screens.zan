@@ -40,11 +40,12 @@ public partial class Game {
             Sound.StartMusic();
             this.profile.Save();
         }
-        double bx = 640 - (5 * 128 + 4 * 12) / 2.0;
+        double bx = 640 - (6 * 128 + 5 * 12) / 2.0;
         if (this.Btn(bx, 630, 128, 40, "每日挑战", 0xFF8A3FB0, true, 16)) { this.NewDaily(); Sound.StartMusic(); }
         if (this.Btn(bx + 140, 630, 128, 40, "图鉴", 0xFF5B4630, true, 16)) { this.showCollection = true; }
         if (this.Btn(bx + 280, 630, 128, 40, "成就 " + Convert.ToString(m.AchCount()) + "/" + Convert.ToString(Achievement.Count), 0xFF5B4630, true, 15)) { this.showAch = true; }
         if (this.Btn(bx + 420, 630, 128, 40, "怎么玩", 0xFF5B4630, true, 16)) { this.showRules = true; }
+        if (this.Btn(bx + 700, 630, 128, 40, Tr.T("menu.settings"), 0xFF2F5C9E, true, 16)) { this.OpenSettings(); }
         if (this.Btn(bx + 560, 630, 128, 40, "换个种子", 0xFF5B4630, true, 16)) {
             this.seedShown = (int)((this.seedShown * 7919L + 104729L) % 900000L) + 100000;
         }
@@ -57,7 +58,7 @@ public partial class Game {
         string daily = "今日挑战：" + Deck.Name(MetaData.DailyDeck(day)) + " · " + Stake.Label(MetaData.DailyStake(day));
         if (m.dailyDay == MetaData.DailySeed(day) && m.dailyBest > 0) { daily = daily + " · 今日最好 " + (m.dailyBest >= 9 ? "通关" : "第 " + Convert.ToString(m.dailyBest) + " 底"); }
         G.TextC(640, 683, daily, 0xA0CDB58A, 13, false);
-        G.TextC(640, 704, "种子 " + Convert.ToString(this.seedShown) + "    ·    左键选牌  右键取消  Enter 出牌  D 换牌  M 静音", 0x90CDB58A, 13, false);
+        G.TextC(640, 704, "种子 " + Convert.ToString(this.seedShown) + "    ·    左键选牌  右键取消  " + Plat.KeyLabel("play") + " 出牌  " + Plat.KeyLabel("discard") + " 换牌  Esc 暂停 / 设置", 0x90CDB58A, 13, false);
     }
 
     void DrawDeckPicker(double x, double y, double w, double h, MetaData m) {

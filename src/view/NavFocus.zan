@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 手柄 / 键盘焦点导航（common/input 的 FocusNav）。
+// 做法：所有可交互区域（Btn / Hit / 手牌）每帧登记矩形；焦点可见时把「鼠标」放到焦点控件中心，
+// 确认键 = 在那里点一下。这样各界面原有的「悬停 + 点击」逻辑不用改，手柄自动走同一条路径。
+public partial class Game {
+    bool navOn;                       // 本段绘制是否登记焦点（被浮层挡住的底层不登记）
+    List<string> navKeys = new List<string>();
+    // 上一帧登记的控件（给手柄自动测试按名字找目标）
+    public List<string> navLastKeys = new List<string>();
+    public List<double> navLastRects = new List<double>();
+    List<double> navRects = new List<double>();
+    public bool navVirtual;
+    public int drawCount;             // 已绘制帧数（手柄自测据此等画面跟上）           // 本帧鼠标坐标来自焦点（手柄 / 键盘模式）
+
+    int TopOverlay() {
+        if (this.Paused()) { return 4; }
+        if (this.showAch) { return 3; }
+        if (this.showCollection) { return 2; }
+        if (this.showRules) { return 1; }
+        if (this.showDeck && (this.state == SPlay || this.state == SShop || this.state == SBlind)) { return 0; }
+        return -1;
+    }
+
+    void NavFrameBegin() {
+        List<string> t = this.navLastKeys; this.navLastKeys = this.navKeys; this.navKeys = t; this.navKeys.Clear();
+        List<double> r = this.navLastRects; this.navLastRects = this.navRects; this.navRects = r; this.navRects.Clear();
+    }
+
+    // 登记一个可聚焦矩形；同一帧同一位置只登记一次
+    void NavReg(string key, double x, double y, double w, double h) {
+        if (!this.navOn || w <= 0 || h <= 0) { return; }
+        string k = key != null ? key : "r:" + Convert.ToString((int)x) + "," + Convert.ToString((int)y) + "," + Convert.ToString((int)w);
+        for (int i = 0; i < this.navKeys.Count; i = i + 1) {
+            if (this.navKeys[i] == k) { return; }
+            int j = i * 4;
+            if (Math.Abs(this.navRects[j] - x) < 1 && Math.Abs(this.navRects[j + 1] - y) < 1 && Math.Abs(this.navRects[j + 2] - w) < 1) { return; }
+        }
+        this.navKeys.Add(k);
+        this.navRects.Add(x); this.navRects.Add(y); this.navRects.Add(w); this.navRects.Add(h);
+        Plat.nav.Item(k, x, y, w, h);
+    }
+
+    // 手牌：牌互相压住，只登记露出来的那一条，焦点中心才不会落到右边那张牌上
+    void RegisterHand() {
+        int n = this.hand.Count;
+        for (int i = 0; i < n; i = i + 1) {
+            CardSprite s = this.hand[i];
+            double w = Art.CW;
+            if (i + 1 < n) { w = Math.Max(16, Math.Min(Art.CW, this.hand[i + 1].tx - s.tx)); }
+            this.NavReg("card" + Convert.ToString(i), s.tx, s.ty, w, Art.CH);
+        }
+    }
+
+    // 每次绘制开头调用（不放在 Update：宿主可能两次 Update 才画一帧，FocusNav.Begin 要和登记一一对应）。
+    // 手柄方向 / 确认由 Plat.Frame 每次 Update 喂进来，这里一次性消费。
+    void NavPre() {
+        this.drawCount = this.drawCount + 1;
+        Plat.nav.Begin();
+        this.navVirtual = false;
+        double[] r = new double[4];
+        if (Plat.nav.visible && Plat.nav.FocusRect(r)) {
+            this.navVirtual = true;
+            this.mx = r[0] + r[2] / 2;
+            this.my = r[1] + Math.Min(r[3] / 2, 60);
+            if (Plat.nav.Activated(Plat.nav.focus)) { this.clicked = true; }
+            if (Plat.nav.Moved() >= 0) { Sound.Tick(); }
+        }
+    }
+
+    void DrawNavFocus() {
+        if (!Plat.nav.visible) { return; }
+        double[] r = new double[4];
+        if (!Plat.nav.FocusRect(r)) { return; }
+        double p = 0.5 + 0.5 * Math.Sin(this.time * 6);
+        G.RStroke(r[0] - 4, r[1] - 4, r[2] + 8, r[3] + 8, 10, G.A(0xFFFFE08A, 0.55 + 0.45 * p), 3);
+    }
+
+    // 底部提示条：手柄显示按钮图标，键盘显示当前绑定的键
+    void DrawPadHints() {
+        bool pad = Plat.UsingPad();
+        bool play = this.state == SPlay && !this.Blocked();
+        if (!pad && !play) { return; }
+        List<string> keys = new List<string>();
+        List<string> texts = new List<string>();
+        List<int> btns = new List<int>();
+        if (pad) {
+            btns.Add(Plat.ConfirmBtn()); texts.Add(Tr.T("hint.select")); keys.Add("");
+            btns.Add(Plat.BackBtn()); texts.Add(Tr.T("hint.back")); keys.Add("");
+            if (play) {
+                btns.Add(Plat.PNorth); texts.Add(Tr.T("hint.play")); keys.Add("");
+                btns.Add(Plat.PWest); texts.Add(Tr.T("hint.discard")); keys.Add("");
+                btns.Add(Plat.PLB); texts.Add(Tr.T("hint.sort")); keys.Add("");
+                btns.Add(Plat.PRB); texts.Add(Tr.T("hint.deck")); keys.Add("");
+            }
+            btns.Add(Plat.PStart); texts.Add(Tr.T("hint.pause")); keys.Add("");
+        } else {
+            keys.Add(Plat.KeyLabel("play")); texts.Add(Tr.T("hint.play")); btns.Add(-1);
+            keys.Add(Plat.KeyLabel("discard")); texts.Add(Tr.T("hint.discard")); btns.Add(-1);
+            keys.Add(Plat.KeyLabel("sort")); texts.Add(Tr.T("hint.sort")); btns.Add(-1);
+            keys.Add(Plat.KeyLabel("deck")); texts.Add(Tr.T("hint.deck")); btns.Add(-1);
+            keys.Add("Esc"); texts.Add(Tr.T("hint.pause")); btns.Add(-1);
+        }
+        // 先量宽度，居中
+        double total = 0;
+        for (int i = 0; i < texts.Count; i = i + 1) { total = total + this.HintW(btns[i], keys[i], texts[i]) + 18; }
+        double x = pad ? 640 - total / 2 : 1268 - total;
+        double y = 712;
+        if (pad) { G.RRect(x - 12, y - 14, total + 12, 26, 13, 0xB0000000); }
+        for (int i = 0; i < texts.Count; i = i + 1) {
+            double w = 0;
+            if (btns[i] >= 0) {
+                string lab = Plat.PadLabel(btns[i]);
+                double bw = Math.Max(20, G.Measure(lab, 12) + 10);
+                G.RRect(x, y - 10, bw, 20, 10, Plat.PadColor(btns[i]));
+                G.TextC(x + bw / 2, y, lab, Plat.PadTextColor(btns[i]), 12, true);
+                w = bw + 4;
+            } else {
+                double kw = G.Measure(keys[i], 11) + 10;
+                G.RStroke(x, y - 9, kw, 18, 4, 0x90CDB58A, 1);
+                G.TextC(x + kw / 2, y, keys[i], 0xC0CDB58A, 11, false);
+                w = kw + 4;
+            }
+            G.TextL(x + w, y, texts[i], pad ? 0xFFF0E4CC : 0x90CDB58A, 13, false);
+            x = x + this.HintW(btns[i], keys[i], texts[i]) + 18;
+        }
+    }
+
+    double HintW(int b, string key, string text) {
+        double w = b >= 0 ? Math.Max(20, G.Measure(Plat.PadLabel(b), 12) + 10) : G.Measure(key, 11) + 10;
+        return w + 4 + G.Measure(text, 13);
+    }
+
+    // 上一帧登记的控件里找名字以 prefix 开头的，返回下标（-1 = 没有）
+    public int NavFind(string prefix) {
+        for (int i = 0; i < this.navLastKeys.Count; i = i + 1) { if (this.navLastKeys[i].StartsWith(prefix)) { return i; } }
+        return -1;
+    }
+}

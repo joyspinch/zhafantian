@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 斗地主牌型。type: 0 无效 1 单张 2 对子 3 三张 4 三带一 5 三带二 6 顺子
+// 7 连对 8 飞机 9 四带二 10 炸弹 11 王炸
+public class Combo {
+    public int type;
+    public int key;      // 比大小用的主点数
+    public int length;   // 顺子/连对/飞机的主体组数
+    public int count;    // 总张数
+    public Combo(int type, int key, int length, int count) {
+        this.type = type;
+        this.key = key;
+        this.length = length;
+        this.count = count;
+    }
+    public bool Valid() { return this.type != 0; }
+    public static Combo None() { return new Combo(0, 0, 0, 0); }
+
+    public const int TypeCount = 12;
+
+    public static string Name(int type) {
+        if (type == 1) { return "单张"; }
+        if (type == 2) { return "对子"; }
+        if (type == 3) { return "三张"; }
+        if (type == 4) { return "三带一"; }
+        if (type == 5) { return "三带二"; }
+        if (type == 6) { return "顺子"; }
+        if (type == 7) { return "连对"; }
+        if (type == 8) { return "飞机"; }
+        if (type == 9) { return "四带二"; }
+        if (type == 10) { return "炸弹"; }
+        if (type == 11) { return "王炸"; }
+        return "不成牌型";
+    }
+    public static int BaseChips(int type) {
+        int[] t = new int[] { 0, 5, 10, 30, 35, 40, 30, 40, 60, 60, 100, 150 };
+        return t[type];
+    }
+    public static int BaseMult(int type) {
+        int[] t = new int[] { 0, 1, 2, 3, 3, 4, 4, 4, 6, 7, 10, 15 };
+        return t[type];
+    }
+    public static int StepChips(int type) {
+        int[] t = new int[] { 0, 10, 15, 20, 20, 25, 30, 30, 35, 35, 40, 50 };
+        return t[type];
+    }
+    public static int StepMult(int type) {
+        int[] t = new int[] { 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 5 };
+        return t[type];
+    }
+    public bool IsBomb() { return this.type == 10 || this.type == 11; }
+    public bool IsTripleFamily() { return this.type == 3 || this.type == 4 || this.type == 5 || this.type == 8; }
+    public bool IsPairFamily() { return this.type == 2 || this.type == 7; }
+
+    public string Describe() {
+        if (this.type == 0) { return "—"; }
+        if (this.type == 11) { return "王炸"; }
+        string k = Card.RankName(this.key);
+        if (this.type == 6 || this.type == 7 || this.type == 8) {
+            return Combo.Name(this.type) + " " + Card.RankName(this.key - this.length + 1) + "-" + k;
+        }
+        return Combo.Name(this.type) + " " + k;
+    }
+}
+
+public class ComboRules {
+    public static int[] Counts(List<Card> cards) {
+        int[] c = new int[15];
+        for (int i = 0; i < cards.Count; i = i + 1) { c[cards[i].rank] = c[cards[i].rank] + 1; }
+        return c;
+    }
+
+    public static Combo Classify(List<Card> cards) {
+        int n = cards.Count;
+        if (n == 0) { return Combo.None(); }
+        int[] c = ComboRules.Counts(cards);
+        if (n == 2 && c[13] == 1 && c[14] == 1) { return new Combo(11, 14, 1, 2); }
+        // 按出现次数归类
+        int fours = 0; int threes = 0; int twos = 0; int ones = 0;
+        int k4 = -1; int k3 = -1; int k2 = -1; int k1 = -1;
+        for (int r = 0; r < 15; r = r + 1) {
+            if (c[r] == 4) { fours = fours + 1; k4 = r; }
+            else if (c[r] == 3) { threes = threes + 1; k3 = r; }
+            else if (c[r] == 2) { twos = twos + 1; k2 = r; }
+            else if (c[r] == 1) { ones = ones + 1; k1 = r; }
+        }
+        if (n == 1) { return new Combo(1, k1, 1, 1); }
+        if (n == 2 && twos == 1) { return new Combo(2, k2, 1, 2); }
+        if (n == 3 && threes == 1) { return new Combo(3, k3, 1, 3); }
+        if (n == 4 && fours == 1) { return new Combo(10, k4, 1, 4); }
+        if (n == 4 && threes == 1 && ones == 1) { return new Combo(4, k3, 1, 4); }
+        if (n == 5 && threes == 1 && twos == 1) { return new Combo(5, k3, 1, 5); }
+        if (n == 6 && fours == 1 && (ones == 2 || twos == 1)) { return new Combo(9, k4, 1, 6); }
+        if (n == 8 && fours == 1 && twos == 2) { return new Combo(9, k4, 1, 8); }
+        // 顺子：≥5 张单牌连续，最高到 A
+        if (n >= 5 && ones == n) {
+            int hi = ComboRules.RunHigh(c, 1, n);
+            if (hi >= 0) { return new Combo(6, hi, n, n); }
+        }
+        // 连对：≥3 对连续
+        if (n >= 6 && n % 2 == 0 && twos == n / 2) {
+            int hi = ComboRules.RunHigh(c, 2, n / 2);
+            if (hi >= 0) { return new Combo(7, hi, n / 2, n); }
+        }
+        // 飞机：≥2 组连续三张，可带同数量单牌或对子
+        Combo plane = ComboRules.Plane(c, n);
+        if (plane.Valid()) { return plane; }
+        return Combo.None();
+    }
+
+    // 恰好 len 组、每组 per 张、点数连续且不超过 A 时返回最高点数，否则 -1。
+    static int RunHigh(int[] c, int per, int len) {
+        int start = -1;
+        for (int r = 0; r < 15; r = r + 1) {
+            if (c[r] == per) { start = r; break; }
+        }
+        if (start < 0) { return -1; }
+        int hi = start + len - 1;
+        if (hi > 11) { return -1; }
+        for (int r = start; r <= hi; r = r + 1) {
+            if (c[r] != per) { return -1; }
+        }
+        return hi;
+    }
+
+    static Combo Plane(int[] c, int n) {
+        // 找最长连续三张段（≥3 张计入，四张也可拆出三张）
+        for (int len = 5; len >= 2; len = len - 1) {
+            for (int lo = 0; lo + len - 1 <= 11; lo = lo + 1) {
+                bool ok = true;
+                for (int r = lo; r < lo + len; r = r + 1) {
+                    if (c[r] < 3) { ok = false; break; }
+                }
+                if (!ok) { continue; }
+                int body = len * 3;
+                int rest = n - body;
+                if (rest == 0) {
+                    // 纯飞机：其余点数必须为 0
+                    bool clean = true;
+                    for (int r = 0; r < 15; r = r + 1) {
+                        if ((r < lo || r >= lo + len) && c[r] > 0) { clean = false; }
+                        if (r >= lo && r < lo + len && c[r] != 3) { clean = false; }
+                    }
+                    if (clean) { return new Combo(8, lo + len - 1, len, n); }
+                } else if (rest == len) {
+                    return new Combo(8, lo + len - 1, len, n);
+                } else if (rest == len * 2) {
+                    bool pairs = true;
+                    for (int r = 0; r < 15; r = r + 1) {
+                        int left = c[r];
+                        if (r >= lo && r < lo + len) { left = left - 3; }
+                        if (left % 2 != 0) { pairs = false; }
+                    }
+                    if (pairs) { return new Combo(8, lo + len - 1, len, n); }
+                }
+            }
+        }
+        return Combo.None();
+    }
+
+    // a 能否管上 b（斗地主规则）
+    public static bool Beats(Combo a, Combo b) {
+        if (!a.Valid()) { return false; }
+        if (!b.Valid()) { return true; }
+        if (a.type == 11) { return true; }
+        if (b.type == 11) { return false; }
+        if (a.type == 10 && b.type != 10) { return true; }
+        if (a.type != b.type) { return false; }
+        if (a.count != b.count || a.length != b.length) { return false; }
+        return a.key > b.key;
+    }
+}

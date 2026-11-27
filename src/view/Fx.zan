@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+public class Ease {
+    public static double Clamp01(double t) { return t < 0 ? 0 : (t > 1 ? 1 : t); }
+    public static double OutCubic(double t) { t = Ease.Clamp01(t); double u = 1 - t; return 1 - u * u * u; }
+    public static double InOutCubic(double t) {
+        t = Ease.Clamp01(t);
+        if (t < 0.5) { return 4 * t * t * t; }
+        double u = -2 * t + 2;
+        return 1 - u * u * u / 2;
+    }
+    public static double OutBack(double t) {
+        t = Ease.Clamp01(t);
+        double c1 = 1.70158;
+        double c3 = c1 + 1;
+        double u = t - 1;
+        return 1 + c3 * u * u * u + c1 * u * u;
+    }
+    public static double OutElastic(double t) {
+        t = Ease.Clamp01(t);
+        if (t == 0 || t == 1) { return t; }
+        return Math.Pow(2, -10 * t) * Math.Sin((t * 10 - 0.75) * (2 * Math.PI / 3)) + 1;
+    }
+    // 指数逼近：每秒逼近 rate 比例
+    public static double Approach(double cur, double target, double rate, double dt) {
+        double f = 1 - Math.Exp(-rate * dt);
+        return cur + (target - cur) * f;
+    }
+}
+
+public class Particle {
+    public double x; public double y; public double vx; public double vy;
+    public double life; public double maxLife; public double size; public int color;
+    public double gravity; public int shape;  // 0 圆 1 方片（纸屑）
+    public double spin;
+}
+
+public class FloatText {
+    public double x; public double y; public string text; public int color;
+    public double life; public double maxLife; public double size;
+}
+
+// 粒子、飘字与屏幕震动
+public class Fx {
+    public List<Particle> parts;
+    public List<FloatText> texts;
+    public double shake;
+    public double shakeX;
+    public double shakeY;
+    public Rng rng;
+    public double flash;       // 全屏闪光
+    public int flashColor;
+
+    public Fx() {
+        this.parts = new List<Particle>();
+        this.texts = new List<FloatText>();
+        this.rng = new Rng(12345);
+    }
+
+    public void Burst(double x, double y, int n, int color, double speed, double size) {
+        for (int i = 0; i < n; i = i + 1) {
+            Particle p = new Particle();
+            double a = this.rng.Unit() * Math.PI * 2;
+            double s = speed * (0.35 + this.rng.Unit() * 0.9);
+            p.x = x; p.y = y;
+            p.vx = Math.Cos(a) * s; p.vy = Math.Sin(a) * s - speed * 0.25;
+            p.maxLife = 0.45 + this.rng.Unit() * 0.5;
+            p.life = p.maxLife;
+            p.size = size * (0.5 + this.rng.Unit() * 0.8);
+            p.color = color;
+            p.gravity = 520;
+            p.shape = 0;
+            this.parts.Add(p);
+        }
+    }
+    // 纸屑（庆祝）
+    public void Confetti(double x, double y, int n, double spread) {
+        int[] cols = new int[] { 0xFFFFD34D, 0xFFE8432F, 0xFFFFF4D6, 0xFF4FD1A5, 0xFFFF8A3D };
+        for (int i = 0; i < n; i = i + 1) {
+            Particle p = new Particle();
+            p.x = x + (this.rng.Unit() - 0.5) * spread;
+            p.y = y;
+            double a = -Math.PI / 2 + (this.rng.Unit() - 0.5) * 1.6;
+            double s = 380 + this.rng.Unit() * 520;
+            p.vx = Math.Cos(a) * s; p.vy = Math.Sin(a) * s;
+            p.maxLife = 1.4 + this.rng.Unit() * 1.0;
+            p.life = p.maxLife;
+            p.size = 5 + this.rng.Unit() * 6;
+            p.color = cols[this.rng.Range(5)];
+            p.gravity = 640;
+            p.shape = 1;
+            p.spin = this.rng.Unit() * 6;
+            this.parts.Add(p);
+        }
+    }
+    public void Text(double x, double y, string s, int color, double size) {
+        FloatText t = new FloatText();
+        t.x = x; t.y = y; t.text = s; t.color = color; t.size = size;
+        t.maxLife = 0.9; t.life = t.maxLife;
+        this.texts.Add(t);
+    }
+    public void Shake(double amount) { if (amount > this.shake) { this.shake = amount; } }
+    public void Flash(int color, double amount) { this.flashColor = color; this.flash = amount; }
+
+    public void Update(double dt) {
+        int i = 0;
+        while (i < this.parts.Count) {
+            Particle p = this.parts[i];
+            p.life = p.life - dt;
+            if (p.life <= 0) { this.parts.RemoveAt(i); continue; }
+            p.vy = p.vy + p.gravity * dt;
+            p.vx = p.vx * (1 - 1.6 * dt);
+            p.x = p.x + p.vx * dt;
+            p.y = p.y + p.vy * dt;
+            p.spin = p.spin + dt * 7;
+            i = i + 1;
+        }
+        i = 0;
+        while (i < this.texts.Count) {
+            FloatText t = this.texts[i];
+            t.life = t.life - dt;
+            if (t.life <= 0) { this.texts.RemoveAt(i); continue; }
+            i = i + 1;
+        }
+        this.shake = this.shake * Math.Exp(-9 * dt);
+        if (this.shake < 0.3) { this.shake = 0; }
+        this.shakeX = (this.rng.Unit() - 0.5) * 2 * this.shake;
+        this.shakeY = (this.rng.Unit() - 0.5) * 2 * this.shake;
+        this.flash = this.flash - dt * 3.5;
+        if (this.flash < 0) { this.flash = 0; }
+    }
+
+    public void Draw() {
+        for (int i = 0; i < this.parts.Count; i = i + 1) {
+            Particle p = this.parts[i];
+            double a = p.life / p.maxLife;
+            if (p.shape == 0) {
+                G.Circle(p.x, p.y, p.size * (0.4 + 0.6 * a), G.A(p.color, Math.Min(1, a * 1.6)));
+            } else {
+                double w = p.size * Math.Abs(Math.Cos(p.spin));
+                G.Rect(p.x - w / 2, p.y - p.size * 0.35, w + 1, p.size * 0.7, G.A(p.color, Math.Min(1, a * 2)));
+            }
+        }
+        for (int i = 0; i < this.texts.Count; i = i + 1) {
+            FloatText t = this.texts[i];
+            double age = t.maxLife - t.life;
+            double pop = age < 0.12 ? Ease.OutBack(age / 0.12) : 1.0;
+            double a = t.life < 0.3 ? t.life / 0.3 : 1.0;
+            double y = t.y - age * 46;
+            double s = t.size * (0.6 + 0.4 * pop);
+            G.TextC(t.x + 2, y + 2, t.text, G.A(0xFF000000, a * 0.6), s, true);
+            G.TextC(t.x, y, t.text, G.A(t.color, a), s, true);
+        }
+    }
+
+    public void DrawFlash() {
+        if (this.flash > 0) {
+            G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, G.A(this.flashColor, Math.Min(1, this.flash) * 0.35));
+        }
+    }
+}

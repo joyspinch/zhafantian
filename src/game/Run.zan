@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 一整局（8 底 × 3 关）的持久状态。
+public class RunState {
+    public Rng rng;
+    public int seed;
+    public int ante;          // 1..8
+    public int blind;         // 0 小地主 1 大地主 2 Boss
+    public int money;
+    public List<Card> deck;
+    public List<Relic> relics;
+    public List<int> consumables;
+    public int[] levels;
+    public int[] bossByAnte;
+    public int nextCardId;
+    public int baseHand;
+    public int basePlays;
+    public int baseDiscards;
+    public int maxRelics;
+    public int maxConsumables;
+    public double bestHand;
+    public int handsPlayed;
+    public int beats;
+
+    public const int MaxAnte = 8;
+
+    public RunState(int seed) {
+        this.seed = seed;
+        this.rng = new Rng(seed);
+        this.ante = 1;
+        this.blind = 0;
+        this.money = 4;
+        this.deck = new List<Card>();
+        this.relics = new List<Relic>();
+        this.consumables = new List<int>();
+        this.levels = new int[Combo.TypeCount];
+        for (int i = 0; i < Combo.TypeCount; i = i + 1) { this.levels[i] = 1; }
+        this.baseHand = 10;
+        this.basePlays = 4;
+        this.baseDiscards = 3;
+        this.maxRelics = 5;
+        this.maxConsumables = 2;
+        for (int r = 0; r < 13; r = r + 1) {
+            for (int s = 0; s < 4; s = s + 1) { this.AddCard(r, s); }
+        }
+        this.AddCard(13, 4);
+        this.AddCard(14, 4);
+        this.bossByAnte = new int[RunState.MaxAnte + 1];
+        // Boss 规矩不重复地分给 8 底
+        List<int> pool = new List<int>();
+        for (int i = 0; i < BossRule.Count; i = i + 1) { pool.Add(i); }
+        for (int a = 1; a <= RunState.MaxAnte; a = a + 1) {
+            int k = this.rng.Range(pool.Count);
+            this.bossByAnte[a] = pool[k];
+            pool.RemoveAt(k);
+        }
+    }
+
+    public Card AddCard(int rank, int suit) {
+        Card c = new Card(this.nextCardId, rank, suit);
+        this.nextCardId = this.nextCardId + 1;
+        this.deck.Add(c);
+        return c;
+    }
+
+    public bool HasRelic(int id) {
+        for (int i = 0; i < this.relics.Count; i = i + 1) { if (this.relics[i].id == id) { return true; } }
+        return false;
+    }
+
+    public static double AnteBase(int ante) {
+        double[] t = new double[] { 0, 200, 600, 1600, 4000, 8500, 16000, 28000, 45000 };
+        if (ante <= 8) { return t[ante]; }
+        return 45000.0 * Math.Pow(1.8, ante - 8);
+    }
+    public int BossRuleNow() { return this.blind == 2 ? this.bossByAnte[this.ante] : -1; }
+    public double Target() { return RunState.TargetFor(this.ante, this.blind, this.bossByAnte[this.ante]); }
+    public static double TargetFor(int ante, int blind, int boss) {
+        double f = blind == 0 ? 1.0 : (blind == 1 ? 1.5 : 2.0);
+        if (blind == 2 && boss == 7) { f = f * 1.5; }
+        return RunState.AnteBase(ante) * f;
+    }
+    public int Reward() { return this.blind == 0 ? 3 : (this.blind == 1 ? 4 : 5); }
+    public string LandlordName() { return RunState.LandlordNameFor(this.blind, this.bossByAnte[this.ante]); }
+    public static string LandlordNameFor(int blind, int boss) {
+        if (blind == 0) { return "王掌柜"; }
+        if (blind == 1) { return "钱员外"; }
+        return BossRule.Title(boss);
+    }
+
+    // 过关后推进到下一关；返回 true 表示通关整局。
+    public bool Advance() {
+        this.blind = this.blind + 1;
+        if (this.blind > 2) {
+            this.blind = 0;
+            this.ante = this.ante + 1;
+        }
+        return this.ante > RunState.MaxAnte;
+    }
+}
+
+// 一关之内的状态。
+public class RoundState {
+    public List<Card> pile;     // 抽牌堆
+    public List<Card> hand;
+    public List<bool> selected;
+    public double score;
+    public double target;
+    public int playsLeft;
+    public int discardsLeft;
+    public int handSize;
+    public int playsMade;
+    public int bossRule;
+    public Combo table;          // 地主当前压在桌上的牌
+    public List<Card> tableCards;
+    public Rng rng;
+    public int ante;
+
+    public RoundState(RunState run) {
+        this.rng = new Rng(run.rng.Next() + 17);
+        this.ante = run.ante;
+        this.bossRule = run.BossRuleNow();
+        this.target = run.Target();
+        this.score = 0;
+        this.playsLeft = run.basePlays + (run.HasRelic(9) ? 1 : 0) - (this.bossRule == 3 ? 1 : 0);
+        this.discardsLeft = run.baseDiscards + (run.HasRelic(8) ? 1 : 0);
+        if (this.bossRule == 0) { this.discardsLeft = 0; }
+        this.handSize = run.baseHand - (this.bossRule == 6 ? 2 : 0);
+        this.pile = new List<Card>();
+        for (int i = 0; i < run.deck.Count; i = i + 1) { this.pile.Add(run.deck[i]); }
+        for (int i = this.pile.Count - 1; i > 0; i = i - 1) {
+            int j = this.rng.Range(i + 1);
+            Card t = this.pile[i];
+            this.pile[i] = this.pile[j];
+            this.pile[j] = t;
+        }
+        this.hand = new List<Card>();
+        this.selected = new List<bool>();
+        this.tableCards = new List<Card>();
+        this.table = Combo.None();
+        this.LandlordPlays();
+    }
+
+    // 补满手牌，返回新抽到的牌数
+    public int Refill() {
+        int drawn = 0;
+        while (this.hand.Count < this.handSize && this.pile.Count > 0) {
+            Card c = this.pile[this.pile.Count - 1];
+            this.pile.RemoveAt(this.pile.Count - 1);
+            this.hand.Add(c);
+            this.selected.Add(false);
+            drawn = drawn + 1;
+        }
+        return drawn;
+    }
+
+    public List<Card> Selected() {
+        List<Card> res = new List<Card>();
+        for (int i = 0; i < this.hand.Count; i = i + 1) { if (this.selected[i]) { res.Add(this.hand[i]); } }
+        return res;
+    }
+    public int SelectedCount() {
+        int n = 0;
+        for (int i = 0; i < this.selected.Count; i = i + 1) { if (this.selected[i]) { n = n + 1; } }
+        return n;
+    }
+    public void ClearSelection() {
+        for (int i = 0; i < this.selected.Count; i = i + 1) { this.selected[i] = false; }
+    }
+
+    // 把选中的牌移出手牌（出牌或换牌）
+    public List<Card> TakeSelected() {
+        List<Card> res = new List<Card>();
+        int i = 0;
+        while (i < this.hand.Count) {
+            if (this.selected[i]) {
+                res.Add(this.hand[i]);
+                this.hand.RemoveAt(i);
+                this.selected.RemoveAt(i);
+            } else {
+                i = i + 1;
+            }
+        }
+        return res;
+    }
+
+    public void SortHand(bool bySuit) {
+        // 插入排序，保持选中标记同步
+        for (int i = 1; i < this.hand.Count; i = i + 1) {
+            int j = i;
+            while (j > 0 && RoundState.Less(this.hand[j], this.hand[j - 1], bySuit)) {
+                Card t = this.hand[j]; this.hand[j] = this.hand[j - 1]; this.hand[j - 1] = t;
+                bool b = this.selected[j]; this.selected[j] = this.selected[j - 1]; this.selected[j - 1] = b;
+                j = j - 1;
+            }
+        }
+    }
+    static bool Less(Card a, Card b, bool bySuit) {
+        if (bySuit && a.suit != b.suit) { return a.suit < b.suit; }
+        if (a.rank != b.rank) { return a.rank > b.rank; }
+        return a.suit < b.suit;
+    }
+
+    // ---- 地主出牌 ----
+    public void LandlordPlays() {
+        int a = this.ante;
+        // 权重随底数变化：越往后越常出长牌型
+        int[] w = new int[12];
+        w[1] = 30; w[2] = 28; w[3] = 10; w[4] = 14; w[5] = 8;
+        w[6] = 4 + a; w[7] = 2 + a; w[8] = a >= 3 ? a : 0; w[9] = a >= 5 ? 2 : 0;
+        w[10] = a >= 6 ? 1 : 0;
+        int sum = 0;
+        for (int i = 1; i <= 10; i = i + 1) { sum = sum + w[i]; }
+        int roll = this.rng.Range(sum);
+        int type = 1;
+        for (int i = 1; i <= 10; i = i + 1) {
+            if (roll < w[i]) { type = i; break; }
+            roll = roll - w[i];
+        }
+        bool maxKey = this.bossRule == 4;
+        this.tableCards = this.MakeCombo(type, maxKey);
+        this.table = ComboRules.Classify(this.tableCards);
+    }
+
+    int KeyRoll(int lo, int hi, bool maxKey) {
+        if (maxKey) { return hi; }
+        // 前期偏小、后期偏大
+        int span = hi - lo + 1;
+        int a = this.rng.Range(span);
+        int b = this.rng.Range(span);
+        int k = this.ante <= 3 ? Math.Min(a, b) : (this.ante >= 6 ? Math.Max(a, b) : a);
+        return lo + k;
+    }
+
+    List<Card> MakeCombo(int type, bool maxKey) {
+        List<Card> cs = new List<Card>();
+        if (type == 1) { this.Put(cs, this.KeyRoll(0, 12, maxKey), 1); }
+        else if (type == 2) { this.Put(cs, this.KeyRoll(0, 12, maxKey), 2); }
+        else if (type == 3) { this.Put(cs, this.KeyRoll(0, 12, maxKey), 3); }
+        else if (type == 4 || type == 5) {
+            int k = this.KeyRoll(0, 12, maxKey);
+            this.Put(cs, k, 3);
+            int kick = (k + 1 + this.rng.Range(11)) % 13;
+            this.Put(cs, kick, type == 4 ? 1 : 2);
+        }
+        else if (type == 6) {
+            int len = 5 + this.rng.Range(this.ante >= 4 ? 3 : 2);
+            int hi = this.KeyRoll(len - 1, 11, maxKey);
+            for (int r = hi - len + 1; r <= hi; r = r + 1) { this.Put(cs, r, 1); }
+        }
+        else if (type == 7) {
+            int len = 3;
+            int hi = this.KeyRoll(len - 1, 11, maxKey);
+            for (int r = hi - len + 1; r <= hi; r = r + 1) { this.Put(cs, r, 2); }
+        }
+        else if (type == 8) {
+            int hi = this.KeyRoll(1, 11, maxKey);
+            this.Put(cs, hi - 1, 3);
+            this.Put(cs, hi, 3);
+        }
+        else if (type == 9) {
+            int k = this.KeyRoll(0, 12, maxKey);
+            this.Put(cs, k, 4);
+            this.Put(cs, (k + 3) % 13, 1);
+            this.Put(cs, (k + 7) % 13, 1);
+        }
+        else { this.Put(cs, this.KeyRoll(0, 12, maxKey), 4); }
+        return cs;
+    }
+
+    void Put(List<Card> cs, int rank, int n) {
+        for (int i = 0; i < n; i = i + 1) { cs.Add(new Card(-1, rank, (i + rank) % 4)); }
+    }
+}

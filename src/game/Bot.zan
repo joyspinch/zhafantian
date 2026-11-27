@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 自动玩家：平衡测试与演示用。穷举手牌子集挑最高分。
+public class Bot {
+    // 返回最佳出牌的选中掩码（按 hand 下标），找不到返回 0
+    public static int BestMask(RunState run, RoundState round, out double bestScore) {
+        int n = round.hand.Count;
+        int best = 0;
+        double bs = -1;
+        int lim = 1 << n;
+        for (int m = 1; m < lim; m = m + 1) {
+            List<Card> sel = new List<Card>();
+            for (int i = 0; i < n; i = i + 1) { if ((m & (1 << i)) != 0) { sel.Add(round.hand[i]); } }
+            Combo c = ComboRules.Classify(sel);
+            if (!c.Valid()) { continue; }
+            ScoreResult r = Scoring.Evaluate(run, round, sel, new Rng(7));
+            if (r.total > bs) { bs = r.total; best = m; }
+        }
+        bestScore = bs;
+        return best;
+    }
+
+    // 弃牌掩码：保留出现 ≥2 次的点数与王，弃掉其余最小的至多 5 张
+    public static int DiscardMask(RoundState round) {
+        int[] cnt = ComboRules.Counts(round.hand);
+        int mask = 0;
+        int taken = 0;
+        for (int r = 0; r < 13 && taken < 5; r = r + 1) {
+            if (cnt[r] != 1) { continue; }
+            for (int i = 0; i < round.hand.Count; i = i + 1) {
+                if (round.hand[i].rank == r) { mask = mask | (1 << i); taken = taken + 1; }
+            }
+        }
+        return mask;
+    }
+
+    public static void ApplyMask(RoundState round, int mask) {
+        for (int i = 0; i < round.hand.Count; i = i + 1) { round.selected[i] = (mask & (1 << i)) != 0; }
+    }
+}

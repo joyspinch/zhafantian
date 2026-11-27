@@ -1,0 +1,506 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+public class CardSprite {
+    public Card card;
+    public double x; public double y; public double rot; public double scale;
+    public double tx; public double ty; public double trot; public double tscale;
+    public double hover; public double pop; public double alpha;
+    public double faceUp;    // 0 背面 → 1 正面（翻牌动画）
+    public double delay;     // 发牌延迟
+    public bool dying;
+    public CardSprite(Card c, double x, double y) {
+        this.card = c; this.x = x; this.y = y; this.tx = x; this.ty = y;
+        this.scale = 1; this.tscale = 1; this.alpha = 1; this.faceUp = 1;
+    }
+    public void Update(double dt) {
+        if (this.delay > 0) { this.delay = this.delay - dt; return; }
+        double rate = 14;
+        this.x = Ease.Approach(this.x, this.tx, rate, dt);
+        this.y = Ease.Approach(this.y, this.ty, rate, dt);
+        this.rot = Ease.Approach(this.rot, this.trot, rate, dt);
+        this.scale = Ease.Approach(this.scale, this.tscale, rate, dt);
+        this.pop = this.pop * Math.Exp(-8 * dt);
+        if (this.faceUp < 1) { this.faceUp = Math.Min(1, this.faceUp + dt * 4.5); }
+    }
+}
+
+// 主状态机。画面拆在 PlayView.zan / Screens.zan。
+public partial class Game {
+    public const int SMenu = 0;
+    public const int SBlind = 1;
+    public const int SPlay = 2;
+    public const int SScore = 3;
+    public const int SCash = 4;
+    public const int SShop = 5;
+    public const int SOver = 6;
+    public const int SWin = 7;
+
+    public int state;
+    public double time;
+    public double stateTime;
+    public RunState run;
+    public RoundState round;
+    public Fx fx;
+    public double mx; public double my;
+    public bool clicked;
+    public bool rclicked;
+    public bool quit;
+    public bool sortBySuit;
+
+    public List<CardSprite> hand;
+    public List<CardSprite> played;
+    public List<CardSprite> table;
+    public List<CardSprite> flying;  // 离场中的牌
+
+    // 计分动画
+    public ScoreResult res;
+    public int phase;
+    public int stepIdx;
+    public double stepTimer;
+    public double dispChips;
+    public double dispMult;
+    public double chipsPulse;
+    public double multPulse;
+    public double dispScore;
+    public double stampT;
+    public double totalT;
+    public int noteStep;
+    public double[] relicShake;
+    public Rng dice;
+
+    // 消耗品/法宝选中（显示操作按钮）
+    public int selConsumable;
+    public int selRelic;
+    public string toast;
+    public double toastT;
+
+    // 过关结算
+    public int cashReward; public int cashPlays; public int cashInterest; public int cashBonus;
+
+    // 商店
+    public List<int> shopRelics;
+    public List<int> shopItems;
+    public List<bool> shopSold;
+    public int rerollCost;
+
+    public int seedShown;
+    public Profile profile;
+    public bool showDeck;
+    public bool showRules;
+    public double bannerT;
+
+    public Game() {
+        this.fx = new Fx();
+        this.hand = new List<CardSprite>();
+        this.played = new List<CardSprite>();
+        this.table = new List<CardSprite>();
+        this.flying = new List<CardSprite>();
+        this.relicShake = new double[8];
+        this.selConsumable = -1;
+        this.selRelic = -1;
+        this.shopRelics = new List<int>();
+        this.shopItems = new List<int>();
+        this.shopSold = new List<bool>();
+        this.state = SMenu;
+        this.profile = new Profile();
+        this.bannerT = -1;
+        this.seedShown = (int)(DateTime.GetCurrentUnixMilliseconds() % 900000L) + 100000;
+    }
+
+    public void Go(int s) {
+        this.state = s;
+        this.stateTime = 0;
+        this.selConsumable = -1;
+        this.selRelic = -1;
+    }
+
+    public void Toast(string s) { this.toast = s; this.toastT = 2.2; }
+
+    // ---------------- 流程 ----------------
+    public void NewRun(int seed) {
+        this.run = new RunState(seed);
+        this.dice = new Rng(seed * 31 + 7);
+        this.Go(SBlind);
+    }
+
+    public void StartRound() {
+        this.round = new RoundState(this.run);
+        this.hand.Clear();
+        this.played.Clear();
+        this.flying.Clear();
+        this.dispScore = 0;
+        this.dispChips = 0;
+        this.dispMult = 0;
+        this.res = null;
+        this.RebuildTable(true);
+        this.Deal();
+        this.Go(SPlay);
+        this.bannerT = this.round.bossRule >= 0 ? 0 : -1;
+    }
+
+    public void RebuildTable(bool instant) {
+        this.table.Clear();
+        int n = this.round.tableCards.Count;
+        for (int i = 0; i < n; i = i + 1) {
+            CardSprite s = new CardSprite(this.round.tableCards[i], 0, 0);
+            this.table.Add(s);
+        }
+        this.LayoutTable();
+        for (int i = 0; i < n; i = i + 1) {
+            CardSprite s = this.table[i];
+            if (instant) { s.x = s.tx; s.y = s.ty - 30; s.faceUp = 0; s.delay = 0.25 + i * 0.05; }
+            else { s.x = s.tx; s.y = s.ty - 160; s.faceUp = 0; s.delay = i * 0.06; }
+        }
+    }
+
+    public void Deal() {
+        int before = this.round.hand.Count;
+        this.round.Refill();
+        this.SortHand();
+        // 给新牌创建精灵：从牌堆位置飞入
+        List<CardSprite> ns = new List<CardSprite>();
+        int added = 0;
+        for (int i = 0; i < this.round.hand.Count; i = i + 1) {
+            Card c = this.round.hand[i];
+            CardSprite s = this.FindSprite(this.hand, c);
+            if (s == null) {
+                s = new CardSprite(c, 1168, 150);
+                s.scale = 0.62;
+                s.faceUp = 0;
+                s.delay = added * 0.055;
+                added = added + 1;
+            }
+            ns.Add(s);
+        }
+        this.hand = ns;
+        if (added > 0) { Sound.Deal(); }
+        this.LayoutHand();
+    }
+
+    CardSprite FindSprite(List<CardSprite> list, Card c) {
+        for (int i = 0; i < list.Count; i = i + 1) { if (list[i].card == c) { return list[i]; } }
+        return null;
+    }
+
+    public void SortHand() {
+        this.round.SortHand(this.sortBySuit);
+        List<CardSprite> ns = new List<CardSprite>();
+        for (int i = 0; i < this.round.hand.Count; i = i + 1) {
+            CardSprite s = this.FindSprite(this.hand, this.round.hand[i]);
+            if (s != null) { ns.Add(s); }
+        }
+        if (ns.Count == this.round.hand.Count) { this.hand = ns; }
+    }
+
+    // ---------------- 布局 ----------------
+    public const double HandCX = 788;
+    public const double HandY = 488;
+
+    public void LayoutHand() {
+        int n = this.hand.Count;
+        double spacing = Math.Min(86, 800.0 / Math.Max(1, n));
+        double mid = (n - 1) / 2.0;
+        for (int i = 0; i < n; i = i + 1) {
+            CardSprite s = this.hand[i];
+            double d = i - mid;
+            s.tx = HandCX + d * spacing - Art.CW / 2;
+            s.ty = HandY + d * d * 0.8;
+            s.trot = d * 1.8;
+            s.tscale = 1;
+            if (i < this.round.selected.Count && this.round.selected[i]) { s.ty = s.ty - 30; }
+        }
+    }
+
+    public void LayoutTable() {
+        int n = this.table.Count;
+        double s = 0.6;
+        double w = Art.CW * s;
+        double spacing = Math.Min(w * 0.62, 360.0 / Math.Max(1, n));
+        double total = spacing * (n - 1) + w;
+        double x0 = HandCX - total / 2;
+        for (int i = 0; i < n; i = i + 1) {
+            CardSprite c = this.table[i];
+            c.tx = x0 + i * spacing;
+            c.ty = 176;
+            c.tscale = s;
+            c.trot = 0;
+        }
+    }
+
+    public void LayoutPlayed() {
+        int n = this.played.Count;
+        double s = 0.9;
+        double w = Art.CW * s;
+        double spacing = Math.Min(w + 8, 640.0 / Math.Max(1, n));
+        double total = spacing * (n - 1) + w;
+        double x0 = HandCX - total / 2;
+        for (int i = 0; i < n; i = i + 1) {
+            CardSprite c = this.played[i];
+            c.tx = x0 + i * spacing;
+            c.ty = 316;
+            c.tscale = s;
+            c.trot = 0;
+        }
+    }
+
+    // ---------------- 出牌 / 换牌 ----------------
+    public bool CanPlay() {
+        if (this.state != SPlay || this.round.playsLeft <= 0) { return false; }
+        Combo c = ComboRules.Classify(this.round.Selected());
+        return c.Valid();
+    }
+    public bool CanDiscard() {
+        int n = this.round.SelectedCount();
+        return this.state == SPlay && this.round.discardsLeft > 0 && n > 0 && n <= 6;
+    }
+
+    public void DoPlay() {
+        if (!this.CanPlay()) { return; }
+        List<Card> cards = this.round.Selected();
+        this.res = Scoring.Evaluate(this.run, this.round, cards, this.dice);
+        // 精灵从手牌移到出牌区
+        this.played.Clear();
+        List<CardSprite> keep = new List<CardSprite>();
+        for (int i = 0; i < this.hand.Count; i = i + 1) {
+            if (this.round.selected[i]) { this.played.Add(this.hand[i]); }
+            else { keep.Add(this.hand[i]); }
+        }
+        this.round.TakeSelected();
+        this.hand = keep;
+        this.LayoutPlayed();
+        this.LayoutHand();
+        this.phase = 0;
+        this.stepIdx = 0;
+        this.stepTimer = 0.42;
+        this.noteStep = 0;
+        this.stampT = -1;
+        this.totalT = -1;
+        this.dispChips = 0;
+        this.dispMult = 0;
+        this.Go(SScore);
+        Sound.Deal();
+        if (this.res.combo.IsBomb()) { this.fx.Shake(6); }
+    }
+
+    public void DoDiscard() {
+        if (!this.CanDiscard()) { return; }
+        List<CardSprite> keep = new List<CardSprite>();
+        for (int i = 0; i < this.hand.Count; i = i + 1) {
+            CardSprite s = this.hand[i];
+            if (this.round.selected[i]) {
+                s.tx = 1300; s.ty = s.y - 60; s.trot = 25; s.dying = true;
+                this.flying.Add(s);
+            } else { keep.Add(s); }
+        }
+        this.round.TakeSelected();
+        this.round.discardsLeft = this.round.discardsLeft - 1;
+        this.hand = keep;
+        Sound.Deal();
+        this.Deal();
+    }
+
+    void FinishPlay() {
+        ScoreResult r = this.res;
+        this.round.score = this.round.score + r.total;
+        if (r.total > this.run.bestHand) { this.run.bestHand = r.total; }
+        this.run.money = this.run.money + r.money;
+        this.run.handsPlayed = this.run.handsPlayed + 1;
+        if (r.beat) { this.run.beats = this.run.beats + 1; }
+        Scoring.ApplyGrowth(this.run, r);
+        this.round.playsLeft = this.round.playsLeft - 1;
+        this.round.playsMade = this.round.playsMade + 1;
+        for (int i = 0; i < this.played.Count; i = i + 1) {
+            CardSprite s = this.played[i];
+            s.tx = 1300 + i * 20; s.ty = s.y + 40; s.trot = 20; s.dying = true;
+            this.flying.Add(s);
+        }
+        this.played.Clear();
+        if (r.beat) {
+            // 地主被管上，换一手新牌
+            for (int i = 0; i < this.table.Count; i = i + 1) {
+                CardSprite s = this.table[i];
+                s.ty = -200; s.dying = true;
+                this.flying.Add(s);
+            }
+            this.round.LandlordPlays();
+            this.RebuildTable(false);
+        }
+        if (this.round.score >= this.round.target) {
+            this.WinRound();
+            return;
+        }
+        this.Deal();
+        if (this.round.playsLeft <= 0 || this.round.hand.Count == 0) {
+            this.Lose();
+            return;
+        }
+        this.Go(SPlay);
+    }
+
+    void Lose() {
+        this.profile.Record(this.run, false);
+        this.Go(SOver);
+        Sound.Lose();
+    }
+
+    public void WinRoundPublic() { this.WinRound(); }
+
+    void WinRound() {
+        bool miser = this.round.bossRule == 5;
+        this.cashReward = miser ? 0 : this.run.Reward();
+        this.cashPlays = miser ? 0 : this.round.playsLeft;
+        this.cashInterest = miser ? 0 : Math.Min(5, this.run.money / 5);
+        this.cashBonus = (!miser && this.run.HasRelic(10)) ? 3 : 0;
+        this.fx.Confetti(788, 700, 90, 700);
+        Sound.Win();
+        this.Go(SCash);
+    }
+
+    public void CollectCash() {
+        this.run.money = this.run.money + this.cashReward + this.cashPlays + this.cashInterest + this.cashBonus;
+        Sound.Coin();
+        bool done = this.run.Advance();
+        if (done) {
+            this.profile.Record(this.run, true);
+            this.Go(SWin);
+            this.fx.Confetti(640, 720, 160, 1200);
+            return;
+        }
+        this.rerollCost = 4;
+        this.RollShop();
+        this.Go(SShop);
+    }
+
+    // ---------------- 每帧 ----------------
+    public void Update(double dt) {
+        this.time = this.time + dt;
+        this.stateTime = this.stateTime + dt;
+        this.fx.Update(dt);
+        if (this.toastT > 0) { this.toastT = this.toastT - dt; }
+        if (this.bannerT >= 0) { this.bannerT = this.bannerT + dt; if (this.bannerT > 2.6) { this.bannerT = -1; } }
+        for (int i = 0; i < this.relicShake.Length; i = i + 1) { this.relicShake[i] = this.relicShake[i] * Math.Exp(-10 * dt); }
+        this.chipsPulse = this.chipsPulse * Math.Exp(-9 * dt);
+        this.multPulse = this.multPulse * Math.Exp(-9 * dt);
+        if (this.round != null) {
+            this.dispScore = Ease.Approach(this.dispScore, this.round.score, 7, dt);
+            if (Math.Abs(this.dispScore - this.round.score) < 0.5) { this.dispScore = this.round.score; }
+        }
+
+        // 悬停
+        for (int i = 0; i < this.hand.Count; i = i + 1) { this.hand[i].Update(dt); }
+        for (int i = 0; i < this.played.Count; i = i + 1) { this.played[i].Update(dt); }
+        for (int i = 0; i < this.table.Count; i = i + 1) { this.table[i].Update(dt); }
+        int k = 0;
+        while (k < this.flying.Count) {
+            CardSprite s = this.flying[k];
+            s.Update(dt);
+            s.alpha = s.alpha - dt * 2.2;
+            if (s.alpha <= 0) { this.flying.RemoveAt(k); continue; }
+            k = k + 1;
+        }
+
+        if (this.state == SScore) { this.UpdateScoring(dt); }
+        if (this.state == SPlay || this.state == SScore) { this.UpdateHover(dt); }
+
+        if (this.rclicked && this.state == SPlay) {
+            this.round.ClearSelection();
+            this.LayoutHand();
+            this.selConsumable = -1;
+        }
+        this.rclicked = false;
+    }
+
+    void UpdateHover(double dt) {
+        int hi = this.HandHit();
+        for (int i = 0; i < this.hand.Count; i = i + 1) {
+            double target = (i == hi && this.state == SPlay) ? 1 : 0;
+            this.hand[i].hover = Ease.Approach(this.hand[i].hover, target, 18, dt);
+        }
+    }
+
+    // 命中测试：从上层（右侧）往下找
+    public int HandHit() {
+        for (int i = this.hand.Count - 1; i >= 0; i = i - 1) {
+            CardSprite s = this.hand[i];
+            double hy = s.y - s.hover * 10;
+            if (this.mx >= s.x && this.mx < s.x + Art.CW && this.my >= hy && this.my < hy + Art.CH) { return i; }
+        }
+        return -1;
+    }
+
+    void UpdateScoring(double dt) {
+        this.stepTimer = this.stepTimer - dt;
+        if (this.stampT >= 0) { this.stampT = this.stampT + dt; }
+        if (this.totalT >= 0) { this.totalT = this.totalT + dt; }
+        if (this.stepTimer > 0) { return; }
+        if (this.phase == 0) {
+            if (this.stepIdx < this.res.steps.Count) {
+                this.PlayStep(this.res.steps[this.stepIdx]);
+                this.stepIdx = this.stepIdx + 1;
+            } else {
+                this.phase = 1;
+                this.totalT = 0;
+                this.stepTimer = 0.75;
+                Sound.Total();
+                double big = this.res.total / Math.Max(1, this.round.target);
+                this.fx.Burst(HandCX, 452, (int)(20 + Math.Min(60, big * 60)), 0xFFFFD34D, 520, 6);
+                if (big >= 0.5) { this.fx.Shake(8 + Math.Min(14, big * 8)); }
+            }
+        } else {
+            this.FinishPlay();
+        }
+    }
+
+    void PlayStep(ScoreStep st) {
+        bool chipChange = st.chips != this.dispChips;
+        bool multChange = st.mult != this.dispMult;
+        this.dispChips = st.chips;
+        this.dispMult = st.mult;
+        double d = Math.Max(0.09, 0.27 - 0.016 * this.stepIdx);
+        double fx = HandCX; double fy = 280;
+        if (st.kind == 1 || (st.kind == 4 && st.index >= 0)) {
+            if (st.index >= 0 && st.index < this.played.Count) {
+                CardSprite s = this.played[st.index];
+                s.pop = 1;
+                fx = s.x + Art.CW * s.scale / 2;
+                fy = s.y - 14;
+            }
+        } else if (st.kind == 2) {
+            if (st.index >= 0 && st.index < this.relicShake.Length) { this.relicShake[st.index] = 1; }
+            fx = this.RelicX(st.index) + 38;
+            fy = 124;
+        } else if (st.kind == 0) {
+            fy = 290;
+        }
+        if (st.kind == 3) {
+            this.stampT = 0;
+            d = 0.95;
+            this.fx.Shake(16);
+            this.fx.Flash(0xFFFF3B2E, 1);
+            Sound.Stamp();
+            this.fx.Burst(HandCX + 230, 370, 40, 0xFFE8432F, 620, 7);
+        } else if (st.kind == 0) {
+            Sound.Note(0);
+            if (this.res.combo.IsBomb()) { Sound.Bomb(); this.fx.Shake(18); this.fx.Flash(0xFFFFB23D, 1); }
+        } else if (st.money > 0) {
+            Sound.Coin();
+        } else if (multChange && st.color != Scoring.ColChips) {
+            Sound.Mult();
+            this.noteStep = this.noteStep + 1;
+            Sound.Note(this.noteStep);
+        } else {
+            this.noteStep = this.noteStep + 1;
+            Sound.Note(this.noteStep);
+        }
+        if (chipChange) { this.chipsPulse = 1; }
+        if (multChange) { this.multPulse = 1; }
+        if (st.kind != 0 && st.kind != 3) { this.fx.Text(fx, fy, st.text, st.color, 26); }
+        if (st.kind == 1) { this.fx.Burst(fx, fy + 30, 6, st.color, 180, 3.5); }
+        this.stepTimer = d;
+    }
+
+    public double RelicX(int i) { return 322 + i * 88; }
+}

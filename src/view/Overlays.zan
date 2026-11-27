@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+public partial class Game {
+    // 牌组总览：行 = 花色，列 = 点数；格子里是这张牌在牌组中的张数，灰掉的是已不在牌堆里的。
+    void DrawDeckOverlay() {
+        G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, 0xC0000000);
+        double w = 900; double h = 400;
+        double x = HandCX - w / 2; double y = 180;
+        Art.Panel(x, y, w, h, 20);
+        int pileN = this.round != null ? this.round.pile.Count : this.run.deck.Count;
+        G.TextC(HandCX, y + 36, "牌组 " + Convert.ToString(this.run.deck.Count) + " 张 · 牌堆剩余 " + Convert.ToString(pileN) + " 张", 0xFFF6D27A, 22, true);
+        double cw = 56; double ch = 58;
+        double gx = x + 70; double gy = y + 92;
+        for (int r = 0; r < 13; r = r + 1) {
+            G.TextC(gx + r * cw + cw / 2, gy - 18, Card.RankName(r), 0xFFCDB58A, 16, true);
+        }
+        G.TextC(gx + 13 * cw + cw / 2, gy - 18, "王", 0xFFCDB58A, 16, true);
+        for (int s = 0; s < 4; s = s + 1) {
+            int sc = (s == 1 || s == 3) ? 0xFFE0524C : 0xFFE8E0D0;
+            G.TextC(x + 42, gy + s * ch + ch / 2, Card.SuitGlyph(s), sc, 24, false);
+            for (int r = 0; r < 14; r = r + 1) {
+                int total = 0; int left = 0; int enh = 0;
+                for (int i = 0; i < this.run.deck.Count; i = i + 1) {
+                    Card c = this.run.deck[i];
+                    bool match = r < 13 ? (c.rank == r && c.suit == s) : (c.rank >= 13 && (c.rank - 13) == s);
+                    if (!match) { continue; }
+                    total = total + 1;
+                    if (c.enh != 0) { enh = c.enh; }
+                    if (this.round == null || this.round.pile.Contains(c)) { left = left + 1; }
+                }
+                if (r == 13 && s >= 2) { continue; }
+                double cx = gx + r * cw; double cy = gy + s * ch;
+                int bg = total == 0 ? 0x20000000 : (left > 0 ? 0xFFF6EEDB : 0xFF6E6458);
+                G.RRect(cx + 4, cy + 4, cw - 8, ch - 8, 8, bg);
+                if (total > 0) {
+                    string lab = r == 13 ? (s == 0 ? "小" : "大") : Convert.ToString(total);
+                    int tc = left > 0 ? ((s == 1 || s == 3 || (r == 13 && s == 1)) ? 0xFFC62F2B : 0xFF1F1A1C) : 0xFFB0A898;
+                    G.TextC(cx + cw / 2, cy + ch / 2, lab, tc, 18, true);
+                    if (enh == 1) { G.RStroke(cx + 4, cy + 4, cw - 8, ch - 8, 8, 0xFFE9B949, 2.5); }
+                    if (enh == 2) { G.Circle(cx + cw - 12, cy + 12, 5, 0xFFD0281F); }
+                    if (enh == 3) { G.Circle(cx + cw - 12, cy + 12, 5, 0xFF2FAF84); }
+                    if (enh == 4) { G.Diamond(cx + cw - 12, cy + 12, 6, 0xFFD62F27); }
+                    if (total > 1) { G.Circle(cx + 12, cy + 12, 4, 0xFF4FB3FF); }
+                }
+            }
+        }
+        G.TextC(HandCX, y + h - 32, "灰色 = 已不在牌堆　蓝点 = 复刻过　金框/红点/绿点/菱形 = 金边/朱砂/翡翠/福字", 0xA0CDB58A, 13, false);
+        if (this.overlayClick) { this.overlayClick = false; this.showDeck = false; }
+    }
+
+    void DrawRulesOverlay() {
+        G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, 0xD0000000);
+        double w = 820; double h = 560;
+        double x = 640 - w / 2; double y = 80;
+        Art.Panel(x, y, w, h, 20);
+        G.TextC(640, y + 40, "怎 么 玩", 0xFFF6D27A, 30, true);
+        string[] lines = new string[] {
+            "1. 每关要在出牌次数用完前，把得分攒到目标分。",
+            "2. 选牌后按斗地主牌型出牌：单张、对子、三带、顺子、连对、飞机、炸弹、王炸……",
+            "3. 得分 = 筹 × 倍。牌型给底分，每张牌再加筹，法宝与改造牌再加筹加倍。",
+            "4. 桌上压着地主的一手牌。按斗地主规则压过它就是「管上」：盖印，倍率 ×2！",
+            "    炸弹能管一切，王炸天下无敌。管上后地主会换一手新牌。",
+            "5. 换牌：弃掉至多 6 张，从牌堆补满。次数有限，想清楚再换。",
+            "6. 过关拿铜钱，到集市买法宝（被动加成）、秘籍（升级牌型）、符（改造手牌）。",
+            "7. 每底三关：小地主、大地主、Boss 地主。Boss 各有一条刁钻规矩。",
+            "8. 打穿 8 底即「炸翻天」。同一个种子，牌序与集市完全相同，可以和朋友比。"
+        };
+        double ly = y + 92;
+        for (int i = 0; i < lines.Length; i = i + 1) {
+            G.TextL(x + 50, ly, lines[i], 0xFFF0E4CC, 17, false);
+            ly = ly + 42;
+        }
+        G.TextC(640, y + h - 70, "操作：左键选牌 · 右键取消选择 · Enter 出牌 · D 换牌 · M 静音 · Esc 返回", 0xFFCDB58A, 15, false);
+        G.TextC(640, y + h - 38, "点击任意处关闭", 0x90CDB58A, 13, false);
+        if (this.overlayClick) { this.overlayClick = false; this.showRules = false; }
+    }
+
+    void DrawBossBanner() {
+        if (this.bannerT < 0 || this.round == null || this.round.bossRule < 0) { return; }
+        double t = this.bannerT;
+        double inT = Ease.OutCubic(t / 0.35);
+        double outT = t > 2.1 ? Ease.InOutCubic((t - 2.1) / 0.5) : 0;
+        double a = Math.Min(inT, 1 - outT);
+        if (a <= 0) { return; }
+        double y = 330;
+        double slide = (1 - inT) * -300 + outT * 300;
+        G.Rect(312 + slide, y, 952, 92, G.A(0xE0A01C1C, a));
+        G.Rect(312 + slide, y + 4, 952, 1.5, G.A(0xFFE2B85C, a));
+        G.Rect(312 + slide, y + 86, 952, 1.5, G.A(0xFFE2B85C, a));
+        G.TextC(HandCX + slide, y + 32, "Boss 地主 · " + BossRule.Title(this.round.bossRule), G.A(0xFFFFF1CF, a), 30, true);
+        G.TextC(HandCX + slide, y + 66, "规矩：" + BossRule.Desc(this.round.bossRule), G.A(0xFFFFD8B0, a), 18, false);
+    }
+}

@@ -1,0 +1,62 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 本地战绩存档（纯文本 key=value）。
+public class Profile {
+    public int runs;
+    public int wins;
+    public int bestAnte;
+    public double bestHand;
+    string path;
+
+    public Profile() {
+        string dir = Environment.GetEnvironmentVariable("APPDATA");
+        if (dir == null || dir == "") {
+            string home = Environment.GetEnvironmentVariable("HOME");
+            if (home == null || home == "") { home = Path.GetTempPath(); }
+            dir = Path.Combine(home, ".zhafantian");
+        } else {
+            dir = Path.Combine(dir, "zhafantian");
+        }
+        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
+        this.path = Path.Combine(dir, "profile.txt");
+        this.Load();
+    }
+
+    void Load() {
+        if (!File.Exists(this.path)) { return; }
+        string text = File.ReadAllText(this.path);
+        List<string> lines = text.Split('\n');
+        for (int i = 0; i < lines.Count; i = i + 1) {
+            string ln = lines[i].Trim();
+            int eq = ln.IndexOf("=");
+            if (eq <= 0) { continue; }
+            string k = ln.Substring(0, eq);
+            string v = ln.Substring(eq + 1);
+            if (k == "runs") { this.runs = Convert.ToInt32(v); }
+            else if (k == "wins") { this.wins = Convert.ToInt32(v); }
+            else if (k == "bestAnte") { this.bestAnte = Convert.ToInt32(v); }
+            else if (k == "bestHand") { this.bestHand = Convert.ToDouble(v); }
+        }
+    }
+
+    public void Save() {
+        string s = "runs=" + Convert.ToString(this.runs) + "\n"
+            + "wins=" + Convert.ToString(this.wins) + "\n"
+            + "bestAnte=" + Convert.ToString(this.bestAnte) + "\n"
+            + "bestHand=" + Convert.ToString((long)this.bestHand) + "\n";
+        File.WriteAllText(this.path, s);
+    }
+
+    public void Record(RunState run, bool won) {
+        this.runs = this.runs + 1;
+        if (won) { this.wins = this.wins + 1; }
+        int a = won ? 9 : run.ante;
+        if (a > this.bestAnte) { this.bestAnte = a; }
+        if (run.bestHand > this.bestHand) { this.bestHand = run.bestHand; }
+        this.Save();
+    }
+}

@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 法宝（被动遗物）。stacks 给成长型法宝记数。
+public class Relic {
+    public int id;
+    public double stacks;
+    public Relic(int id) { this.id = id; this.stacks = 0; }
+
+    public const int Count = 22;
+
+    public static string Name(int id) {
+        string[] t = new string[] { "算盘", "铜锣", "鞭炮", "顺风旗", "双喜", "三元", "红灯笼", "黑墨",
+            "老千袖", "茶壶", "财神", "聚宝盆", "王冠", "长龙", "回马枪", "骰子", "招财猫", "账本",
+            "磨刀石", "铁拳", "春雷", "金蟾" };
+        return t[id];
+    }
+    public static string Glyph(int id) {
+        string[] t = new string[] { "算", "锣", "炮", "旗", "囍", "元", "灯", "墨", "袖", "茶", "财", "盆",
+            "冠", "龙", "枪", "骰", "猫", "账", "磨", "拳", "雷", "蟾" };
+        return t[id];
+    }
+    public static int Price(int id) {
+        int[] t = new int[] { 4, 6, 6, 5, 5, 5, 6, 5, 5, 7, 5, 7, 6, 8, 7, 4, 5, 6, 8, 6, 6, 6 };
+        return t[id];
+    }
+    // 0 普通 1 稀有 2 传说
+    public static int Rarity(int id) {
+        int[] t = new int[] { 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 2, 1, 0, 0, 1, 2, 1, 1, 1 };
+        return t[id];
+    }
+    public static string Desc(int id) {
+        if (id == 0) { return "+4 倍"; }
+        if (id == 1) { return "管上时的倍率由 ×2 变为 ×3"; }
+        if (id == 2) { return "打出炸弹或王炸时 ×3 倍"; }
+        if (id == 3) { return "打出顺子时 +12 倍"; }
+        if (id == 4) { return "对子、连对中每一对 +3 倍"; }
+        if (id == 5) { return "三张、三带、飞机 +80 筹"; }
+        if (id == 6) { return "每张计分的红色牌 +3 倍"; }
+        if (id == 7) { return "每张计分的黑色牌 +25 筹"; }
+        if (id == 8) { return "每关换牌次数 +1"; }
+        if (id == 9) { return "每关出牌次数 +1"; }
+        if (id == 10) { return "每过一关额外 +3 铜钱"; }
+        if (id == 11) { return "每持有 5 铜钱 +2 倍"; }
+        if (id == 12) { return "出牌含大王或小王时 ×2 倍"; }
+        if (id == 13) { return "顺子、连对、飞机每比最短多一组 ×1.3"; }
+        if (id == 14) { return "本关最后一次出牌 ×3 倍"; }
+        if (id == 15) { return "每次出牌随机 +0 至 15 倍"; }
+        if (id == 16) { return "每次管上 +2 铜钱"; }
+        if (id == 17) { return "每次管上，本法宝永久 +2 倍"; }
+        if (id == 18) { return "每打出一次炸弹，本法宝永久 +×0.5"; }
+        if (id == 19) { return "出牌不多于 3 张时 ×2 倍"; }
+        if (id == 20) { return "本关第一手就管上时 ×2.5 倍"; }
+        return "金边牌计分时额外 +3 倍";
+    }
+    public string LiveDesc() {
+        if (this.id == 17) { return Relic.Desc(17) + "（当前 +" + Fmt.Num(this.stacks) + " 倍）"; }
+        if (this.id == 18) { return Relic.Desc(18) + "（当前 ×" + Fmt.Dec(1.0 + this.stacks) + "）"; }
+        return Relic.Desc(this.id);
+    }
+}
+
+// 消耗品：符（改造牌）与秘籍（升级牌型，id = 100 + 牌型）。
+public class Consumable {
+    public static bool IsBook(int id) { return id >= 100; }
+    public static string Name(int id) {
+        if (id >= 100) { return "秘籍·" + Combo.Name(id - 100); }
+        string[] t = new string[] { "金符", "朱符", "玉符", "福符", "复刻符", "焚符" };
+        return t[id];
+    }
+    public static string Glyph(int id) {
+        if (id >= 100) { return "籍"; }
+        string[] t = new string[] { "金", "朱", "玉", "福", "复", "焚" };
+        return t[id];
+    }
+    public static string Desc(int id) {
+        if (id >= 100) {
+            int ty = id - 100;
+            return Combo.Name(ty) + " 升一级（+" + Convert.ToString(Combo.StepChips(ty)) + " 筹，+" + Convert.ToString(Combo.StepMult(ty)) + " 倍）";
+        }
+        if (id == 0) { return "选中至多 2 张牌，镀上金边（+30 筹）"; }
+        if (id == 1) { return "选中至多 2 张牌，点上朱砂（+4 倍）"; }
+        if (id == 2) { return "选中 1 张牌，嵌入翡翠（×1.5 倍）"; }
+        if (id == 3) { return "选中至多 2 张牌，贴上福字（计分 +1 铜钱）"; }
+        if (id == 4) { return "选中 1 张牌，复刻一张放入牌组"; }
+        return "选中至多 2 张牌，从牌组中永久焚毁";
+    }
+    public static int MaxTargets(int id) {
+        if (id >= 100) { return 0; }
+        if (id == 2 || id == 4) { return 1; }
+        return 2;
+    }
+    public static int Price(int id) { return id >= 100 ? 3 : (id == 2 ? 4 : 3); }
+}
+
+// Boss 地主的规矩。
+public class BossRule {
+    public const int Count = 8;
+    public static string Title(int id) {
+        string[] t = new string[] { "铁公鸡", "独眼龙", "笑面虎", "穷秀才", "钉子户", "守财奴", "闷葫芦", "霸王" };
+        return t[id];
+    }
+    public static string Desc(int id) {
+        if (id == 0) { return "本关不许换牌"; }
+        if (id == 1) { return "红色牌不计筹"; }
+        if (id == 2) { return "单张、对子得分为零"; }
+        if (id == 3) { return "出牌次数 -1"; }
+        if (id == 4) { return "地主总出最大的牌"; }
+        if (id == 5) { return "本关拿不到任何铜钱"; }
+        if (id == 6) { return "手牌上限 -2"; }
+        return "目标分再 ×1.5";
+    }
+}
+
+public class Fmt {
+    // 整数显示，过万用"万"，过亿用"亿"。
+    public static string Num(double v) {
+        if (v < 0) { return "-" + Fmt.Num(-v); }
+        if (v >= 100000000.0) { return Fmt.Dec(v / 100000000.0) + "亿"; }
+        if (v >= 100000.0) { return Fmt.Dec(v / 10000.0) + "万"; }
+        long n = (long)(v + 0.5);
+        string raw = Convert.ToString(n);
+        if (n < 10000) { return raw; }
+        string outs = "";
+        int cnt = 0;
+        for (int i = raw.Length - 1; i >= 0; i = i - 1) {
+            outs = raw.Substring(i, 1) + outs;
+            cnt = cnt + 1;
+            if (cnt % 3 == 0 && i > 0) { outs = "," + outs; }
+        }
+        return outs;
+    }
+    // 至多一位小数
+    public static string Dec(double v) {
+        long t = (long)(v * 10.0 + 0.5);
+        long whole = t / 10;
+        long frac = t % 10;
+        if (frac == 0) { return Convert.ToString(whole); }
+        return Convert.ToString(whole) + "." + Convert.ToString(frac);
+    }
+    public static string Mult(double v) {
+        return Fmt.Dec(v);
+    }
+}

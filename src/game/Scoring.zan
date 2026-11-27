@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+// 计分的一步：动画按顺序播放这些步骤。
+// kind: 0 牌型底分 1 某张牌 2 法宝 3 管上印章 4 Boss 限制
+public class ScoreStep {
+    public int kind;
+    public int index;     // 牌在出牌中的序号 / 法宝槽位
+    public string text;   // 飘字
+    public int color;     // 飘字颜色
+    public double chips;  // 这一步之后的筹
+    public double mult;   // 这一步之后的倍
+    public int money;     // 这一步得到的铜钱
+    public ScoreStep(int kind, int index, string text, int color, double chips, double mult) {
+        this.kind = kind;
+        this.index = index;
+        this.text = text;
+        this.color = color;
+        this.chips = chips;
+        this.mult = mult;
+        this.money = 0;
+    }
+}
+
+public class ScoreResult {
+    public Combo combo;
+    public bool beat;
+    public List<ScoreStep> steps;
+    public double chips;
+    public double mult;
+    public double total;
+    public int money;
+    public ScoreResult() { this.steps = new List<ScoreStep>(); }
+}
+
+public class Scoring {
+    public const int ColChips = 0xFF4FB3FF;
+    public const int ColMult = 0xFFFF5A4E;
+    public const int ColXMult = 0xFFFF2E63;
+    public const int ColMoney = 0xFFFFD34D;
+    public const int ColGrey = 0xFFB8B0A0;
+
+    // 纯函数：不改动 run 状态，只读；成长型法宝的增长由调用方在结算后执行（ApplyGrowth）。
+    public static ScoreResult Evaluate(RunState run, RoundState round, List<Card> played, Rng dice) {
+        ScoreResult res = new ScoreResult();
+        Combo combo = ComboRules.Classify(played);
+        res.combo = combo;
+        res.beat = combo.Valid() && ComboRules.Beats(combo, round.table);
+        if (!combo.Valid()) { return res; }
+
+        int lv = run.levels[combo.type];
+        double chips = Combo.BaseChips(combo.type) + Combo.StepChips(combo.type) * (lv - 1);
+        double mult = Combo.BaseMult(combo.type) + Combo.StepMult(combo.type) * (lv - 1);
+        if (combo.type == 6) { chips = chips + 10 * (combo.length - 5); }
+        if (combo.type == 7) { chips = chips + 10 * (combo.length - 3); }
+        res.steps.Add(new ScoreStep(0, -1, Combo.Name(combo.type) + " Lv." + Convert.ToString(lv), 0xFFFFFFFF, chips, mult));
+
+        int boss = round.bossRule;
+        bool zeroed = boss == 2 && (combo.type == 1 || combo.type == 2);
+        int money = 0;
+
+        for (int i = 0; i < played.Count; i = i + 1) {
+            Card c = played[i];
+            if (boss == 1 && c.IsRed()) {
+                res.steps.Add(new ScoreStep(4, i, "不计", ColGrey, chips, mult));
+                continue;
+            }
+            chips = chips + c.Chips();
+            res.steps.Add(new ScoreStep(1, i, "+" + Convert.ToString(c.Chips()), ColChips, chips, mult));
+            if (c.enh == 1) {
+                chips = chips + 30;
+                res.steps.Add(new ScoreStep(1, i, "+30", ColChips, chips, mult));
+            } else if (c.enh == 2) {
+                mult = mult + 4;
+                res.steps.Add(new ScoreStep(1, i, "+4 倍", ColMult, chips, mult));
+            } else if (c.enh == 3) {
+                mult = mult * 1.5;
+                res.steps.Add(new ScoreStep(1, i, "×1.5", ColXMult, chips, mult));
+            } else if (c.enh == 4 && boss != 5) {
+                ScoreStep s = new ScoreStep(1, i, "+1 钱", ColMoney, chips, mult);
+                s.money = 1;
+                money = money + 1;
+                res.steps.Add(s);
+            }
+            // 逐牌触发的法宝
+            for (int r = 0; r < run.relics.Count; r = r + 1) {
+                int id = run.relics[r].id;
+                if (id == 6 && c.IsRed() && !c.IsJoker()) {
+                    mult = mult + 3;
+                    res.steps.Add(new ScoreStep(2, r, "+3 倍", ColMult, chips, mult));
+                } else if (id == 7 && !c.IsRed() && !c.IsJoker()) {
+                    chips = chips + 25;
+                    res.steps.Add(new ScoreStep(2, r, "+25", ColChips, chips, mult));
+                } else if (id == 21 && c.enh == 1) {
+                    mult = mult + 3;
+                    res.steps.Add(new ScoreStep(2, r, "+3 倍", ColMult, chips, mult));
+                }
+            }
+        }
+
+        bool hasJoker = false;
+        for (int i = 0; i < played.Count; i = i + 1) { if (played[i].IsJoker()) { hasJoker = true; } }
+        bool lastPlay = round.playsLeft == 1;
+
+        for (int r = 0; r < run.relics.Count; r = r + 1) {
+            Relic rl = run.relics[r];
+            int id = rl.id;
+            if (id == 0) { mult = mult + 4; res.steps.Add(new ScoreStep(2, r, "+4 倍", ColMult, chips, mult)); }
+            else if (id == 2 && combo.IsBomb()) { mult = mult * 3; res.steps.Add(new ScoreStep(2, r, "×3", ColXMult, chips, mult)); }
+            else if (id == 3 && combo.type == 6) { mult = mult + 12; res.steps.Add(new ScoreStep(2, r, "+12 倍", ColMult, chips, mult)); }
+            else if (id == 4 && combo.IsPairFamily()) {
+                int pairs = combo.type == 2 ? 1 : combo.length;
+                mult = mult + 3 * pairs;
+                res.steps.Add(new ScoreStep(2, r, "+" + Convert.ToString(3 * pairs) + " 倍", ColMult, chips, mult));
+            }
+            else if (id == 5 && combo.IsTripleFamily()) { chips = chips + 80; res.steps.Add(new ScoreStep(2, r, "+80", ColChips, chips, mult)); }
+            else if (id == 11) {
+                int add = (run.money / 5) * 2;
+                if (add > 0) { mult = mult + add; res.steps.Add(new ScoreStep(2, r, "+" + Convert.ToString(add) + " 倍", ColMult, chips, mult)); }
+            }
+            else if (id == 12 && hasJoker) { mult = mult * 2; res.steps.Add(new ScoreStep(2, r, "×2", ColXMult, chips, mult)); }
+            else if (id == 13 && (combo.type == 6 || combo.type == 7 || combo.type == 8)) {
+                int minLen = combo.type == 6 ? 5 : (combo.type == 7 ? 3 : 2);
+                int extra = combo.length - minLen;
+                if (extra > 0) {
+                    double f = 1.0;
+                    for (int e = 0; e < extra; e = e + 1) { f = f * 1.3; }
+                    mult = mult * f;
+                    res.steps.Add(new ScoreStep(2, r, "×" + Fmt.Dec(f), ColXMult, chips, mult));
+                }
+            }
+            else if (id == 14 && lastPlay) { mult = mult * 3; res.steps.Add(new ScoreStep(2, r, "×3", ColXMult, chips, mult)); }
+            else if (id == 15) {
+                int roll = dice.Range(16);
+                mult = mult + roll;
+                res.steps.Add(new ScoreStep(2, r, "+" + Convert.ToString(roll) + " 倍", ColMult, chips, mult));
+            }
+            else if (id == 16 && res.beat && boss != 5) {
+                ScoreStep s = new ScoreStep(2, r, "+2 钱", ColMoney, chips, mult);
+                s.money = 2;
+                money = money + 2;
+                res.steps.Add(s);
+            }
+            else if (id == 17 && rl.stacks > 0) { mult = mult + rl.stacks; res.steps.Add(new ScoreStep(2, r, "+" + Fmt.Num(rl.stacks) + " 倍", ColMult, chips, mult)); }
+            else if (id == 18 && rl.stacks > 0) {
+                double f = 1.0 + rl.stacks;
+                mult = mult * f;
+                res.steps.Add(new ScoreStep(2, r, "×" + Fmt.Dec(f), ColXMult, chips, mult));
+            }
+            else if (id == 19 && played.Count <= 3) { mult = mult * 2; res.steps.Add(new ScoreStep(2, r, "×2", ColXMult, chips, mult)); }
+            else if (id == 20 && res.beat && round.playsMade == 0) { mult = mult * 2.5; res.steps.Add(new ScoreStep(2, r, "×2.5", ColXMult, chips, mult)); }
+        }
+
+        if (res.beat) {
+            double f = run.HasRelic(1) ? 3.0 : 2.0;
+            mult = mult * f;
+            res.steps.Add(new ScoreStep(3, -1, "管上！×" + Fmt.Dec(f), ColXMult, chips, mult));
+        }
+        if (zeroed) {
+            mult = 0;
+            res.steps.Add(new ScoreStep(4, -1, "笑面虎：不计分", ColGrey, chips, mult));
+        }
+        res.chips = chips;
+        res.mult = mult;
+        res.total = Math.Floor(chips * mult);
+        res.money = money;
+        return res;
+    }
+
+    // 出牌结算后，成长型法宝增长。
+    public static void ApplyGrowth(RunState run, ScoreResult res) {
+        for (int r = 0; r < run.relics.Count; r = r + 1) {
+            Relic rl = run.relics[r];
+            if (rl.id == 17 && res.beat) { rl.stacks = rl.stacks + 2; }
+            if (rl.id == 18 && res.combo.IsBomb()) { rl.stacks = rl.stacks + 0.5; }
+        }
+    }
+}

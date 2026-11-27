@@ -1,0 +1,318 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zft;
+
+public partial class Game {
+    // ---------------- 主菜单 ----------------
+    void DrawMenu() {
+        // 盖住牌桌：整屏漆面
+        G.VGrad(-G.ox, -G.oy, G.stageW, G.stageH, 0xFF2B0E11, 0xFF0E0405);
+        G.Glow(640, 330, 700, 0xFF6A1E22, 140);
+        // 旋转的扇形牌
+        for (int i = 0; i < 7; i = i + 1) {
+            double a = -36 + i * 12 + Math.Sin(this.time * 0.8 + i) * 2;
+            double cx = 640 + (i - 3) * 64;
+            double cy = 470 + Math.Abs(i - 3) * 9 + Math.Sin(this.time * 1.3 + i * 0.7) * 4;
+            Card c = new Card(-1, i == 3 ? 14 : (i == 2 ? 13 : 12 - i), i % 4);
+            if (G.PushBox(cx, cy, Art.CW, Art.CH, 1.15, a, 1)) {
+                Art.CardFace(c, 0, 0, 1, 0, true);
+                G.PopBox();
+            }
+        }
+        // 标题
+        double bob = Math.Sin(this.time * 1.6) * 3;
+        G.TextC(640 + 5, 178 + bob + 6, "炸翻天", 0xB0000000, 118, true);
+        G.TextC(640, 178 + bob, "炸翻天", 0xFFF6D27A, 118, true);
+        double sealS = 1 + Math.Max(0, 0.6 - this.stateTime) * 2;
+        if (G.PushBox(870, 128 + bob, 76, 76, sealS, -10, Math.Min(1, this.stateTime * 3))) {
+            Art.Seal(38, 38, 70, 1, "管上");
+            G.PopBox();
+        }
+        G.TextC(640, 266, "斗地主牌型 · 肉鸽构筑", 0xFFE8D2A4, 22, false);
+        G.Line(470, 290, 810, 290, 0x60E2B85C, 1.2);
+        if (this.Btn(540, 560, 200, 56, "开 局", 0xFFD0452B, true, 26)) {
+            this.NewRun(this.seedShown);
+            Sound.StartMusic();
+        }
+        if (this.Btn(470, 630, 160, 40, "怎么玩", 0xFF5B4630, true, 16)) { this.showRules = true; }
+        if (this.Btn(650, 630, 160, 40, "换个种子", 0xFF5B4630, true, 16)) {
+            this.seedShown = (int)((this.seedShown * 7919L + 104729L) % 900000L) + 100000;
+        }
+        Profile pf = this.profile;
+        if (pf.runs > 0) {
+            string best = pf.bestAnte >= 9 ? "已通关" : "最远第 " + Convert.ToString(pf.bestAnte) + " 底";
+            G.TextC(640, 330, best + "  ·  通关 " + Convert.ToString(pf.wins) + " / " + Convert.ToString(pf.runs) + " 局  ·  最高单手 " + Fmt.Num(pf.bestHand), 0xC0E8D2A4, 16, false);
+        }
+        G.TextC(640, 690, "种子 " + Convert.ToString(this.seedShown) + "    ·    左键选牌  右键取消  Enter 出牌  D 换牌  M 静音", 0x90CDB58A, 14, false);
+    }
+
+    // 商店/选关等界面左侧：精简信息栏
+    void DrawTopBar() {
+        double x = 16; double w = 280;
+        Art.Panel(x, 16, w, 688, 18);
+        G.TextC(x + w / 2, 58, "炸翻天", 0xFFF6D27A, 40, true);
+        G.TextC(x + w / 2, 96, "第 " + Convert.ToString(Math.Min(8, this.run.ante)) + " 底 / 共 8 底", 0xFFCDB58A, 16, false);
+        this.DrawMoneyRow(x + 14, 124, w - 28);
+        // 牌型等级表
+        double y = 186;
+        G.TextL(x + 22, y + 10, "牌型", 0xFFCDB58A, 14, true);
+        G.TextR(x + w - 22, y + 10, "等级  筹 × 倍", 0xFFCDB58A, 13, false);
+        y = y + 26;
+        for (int t = 1; t < Combo.TypeCount; t = t + 1) {
+            int lv = this.run.levels[t];
+            int ch = Combo.BaseChips(t) + Combo.StepChips(t) * (lv - 1);
+            int mu = Combo.BaseMult(t) + Combo.StepMult(t) * (lv - 1);
+            if (t % 2 == 1) { G.RRect(x + 14, y - 2, w - 28, 26, 6, 0x28000000); }
+            G.TextL(x + 22, y + 11, Combo.Name(t), lv > 1 ? 0xFFFFE08A : 0xFFF0E4CC, 15, lv > 1);
+            G.TextL(x + 130, y + 11, "Lv." + Convert.ToString(lv), 0xFFB09870, 13, false);
+            G.TextR(x + w - 22, y + 11, Convert.ToString(ch) + " × " + Convert.ToString(mu), 0xFFF0E4CC, 14, false);
+            y = y + 27;
+        }
+        y = y + 8;
+        G.TextC(x + w / 2, y + 10, "种子 " + Convert.ToString(this.run.seed), 0x90CDB58A, 13, false);
+        if (this.Btn(x + 40, y + 34, w - 80, 38, "查看牌组（" + Convert.ToString(this.run.deck.Count) + "）", 0xFF5B4630, true, 15)) { this.showDeck = true; }
+        this.DrawRelics(this.state == SShop);
+        this.DrawConsumablesShop();
+    }
+
+    void DrawConsumablesShop() {
+        for (int i = 0; i < this.run.maxConsumables; i = i + 1) {
+            double x = 1112 + i * 74; double y = 18;
+            if (i >= this.run.consumables.Count) {
+                G.RRect(x, y, 62, 84, 8, 0x30000000);
+                G.RStroke(x, y, 62, 84, 8, 0x30E2B85C, 1.2);
+                continue;
+            }
+            int id = this.run.consumables[i];
+            bool hov = this.Hit(x, y, 62, 84);
+            Art.ConsumableIcon(id, x, y, 62, 84, hov ? 0.5 : 0);
+            if (hov) {
+                this.Tip(x - 170, y + 94, Consumable.Name(id), Consumable.Desc(id) + (Consumable.IsBook(id) ? "（点击使用）" : "（出牌时选牌后使用）"), "");
+                if (this.clicked && Consumable.IsBook(id)) { this.clicked = false; this.UseConsumable(i); return; }
+            }
+        }
+    }
+
+    // ---------------- 选关 ----------------
+    void DrawBlindSelect() {
+        G.TextC(HandCX, 160, "第 " + Convert.ToString(this.run.ante) + " 底", 0xFFF3E2B8, 30, true);
+        for (int b = 0; b < 3; b = b + 1) {
+            double w = 268; double h = 400;
+            double x = HandCX - 1.5 * w - 24 + b * (w + 24);
+            double y = 200;
+            bool cur = b == this.run.blind;
+            bool done = b < this.run.blind;
+            double rise = cur ? -8 - Math.Sin(this.time * 2) * 3 : 0;
+            int boss = this.run.bossByAnte[this.run.ante];
+            G.Shadow(x, y + rise + 6, w, h, 18, 18, 0xA0000000);
+            G.RGrad(x, y + rise, w, h, 18, cur ? 0xFF4A1A1C : 0xFF2E1012, cur ? 0xFF2A0C0E : 0xFF1C0809);
+            G.RStroke(x, y + rise, w, h, 18, cur ? 0xFFE2B85C : 0xFF5A3A20, cur ? 2.5 : 1.5);
+            string name = RunState.LandlordNameFor(b, boss);
+            Art.Landlord(x + w / 2, y + rise + 76, 44, b, name);
+            G.TextC(x + w / 2, y + rise + 150, name, 0xFFFFF1CF, 26, true);
+            string sub = b == 0 ? "小地主" : (b == 1 ? "大地主" : "Boss 地主");
+            G.TextC(x + w / 2, y + rise + 180, sub, 0xFFCDB58A, 15, false);
+            Art.Inset(x + 20, y + rise + 202, w - 40, 64, 10, 0x50000000);
+            G.TextC(x + w / 2, y + rise + 220, "目标分", 0xFFCDB58A, 13, false);
+            G.TextC(x + w / 2, y + rise + 246, Fmt.Num(RunState.TargetFor(this.run.ante, b, boss)), 0xFFFF7A5C, 26, true);
+            int reward = b == 0 ? 3 : (b == 1 ? 4 : 5);
+            Art.Coin(x + w / 2 - 30, y + rise + 290, 10);
+            G.TextL(x + w / 2 - 14, y + rise + 291, "奖励 " + Convert.ToString(reward), 0xFFFFD34D, 16, true);
+            if (b == 2) {
+                Art.Inset(x + 20, y + rise + 312, w - 40, 36, 8, 0x60C62F2B);
+                G.TextC(x + w / 2, y + rise + 330, "规矩：" + BossRule.Desc(boss), 0xFFFFC2B0, 14, true);
+            }
+            if (done) {
+                G.RRect(x, y, w, h, 18, 0x90000000);
+                if (G.PushBox(x + w / 2, y + 170, 120, 120, 1, -14, 0.9)) { Art.Seal(60, 60, 110, 1, "已过"); G.PopBox(); }
+            } else if (cur) {
+                if (this.Btn(x + 54, y + rise + 352, w - 108, 38, "开 打", 0xFFD0452B, true, 18)) { this.StartRound(); }
+            } else {
+                G.RRect(x, y, w, h, 18, 0x60000000);
+            }
+        }
+    }
+
+    // ---------------- 过关结算 ----------------
+    void DrawCash() {
+        double t = Ease.OutBack(Math.Min(1, this.stateTime * 3));
+        double w = 440; double h = 380;
+        double x = HandCX - w / 2; double y = 190 + (1 - t) * 80;
+        G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, G.A(0x90000000, Math.Min(1, this.stateTime * 3)));
+        Art.Panel(x, y, w, h, 20);
+        G.TextC(HandCX, y + 46, "过 关！", 0xFFF6D27A, 40, true);
+        G.TextC(HandCX, y + 86, "本关 " + Fmt.Num(this.round.score) + " / " + Fmt.Num(this.round.target), 0xFFCDB58A, 15, false);
+        double ly = y + 122;
+        this.CashLine(x, w, ly, "过关奖励", this.cashReward, 0.15); ly = ly + 40;
+        this.CashLine(x, w, ly, "剩余出牌 ×" + Convert.ToString(this.round.playsLeft), this.cashPlays, 0.3); ly = ly + 40;
+        this.CashLine(x, w, ly, "利息（每 5 铜钱 +1，最多 5）", this.cashInterest, 0.45); ly = ly + 40;
+        if (this.cashBonus > 0) { this.CashLine(x, w, ly, "财神", this.cashBonus, 0.6); }
+        int total = this.cashReward + this.cashPlays + this.cashInterest + this.cashBonus;
+        if (this.stateTime > 0.5 && this.Btn(HandCX - 110, y + h - 74, 220, 52, "收下 ¥" + Convert.ToString(total), 0xFFB8892A, true, 22)) {
+            this.CollectCash();
+        }
+    }
+    void CashLine(double x, double w, double y, string label, int v, double at) {
+        if (this.stateTime < at) { return; }
+        double a = Math.Min(1, (this.stateTime - at) * 5);
+        G.TextL(x + 40, y, label, G.A(0xFFF0E4CC, a), 17, false);
+        Art.Coin(x + w - 80, y, 9);
+        G.TextL(x + w - 64, y, "+" + Convert.ToString(v), G.A(0xFFFFD34D, a), 19, true);
+    }
+
+    // ---------------- 商店 ----------------
+    public void RollShop() {
+        this.shopRelics.Clear();
+        this.shopItems.Clear();
+        this.shopSold.Clear();
+        Rng r = this.run.rng;
+        int guard = 0;
+        while (this.shopRelics.Count < 3 && guard < 200) {
+            guard = guard + 1;
+            int id = r.Range(Relic.Count);
+            int rar = Relic.Rarity(id);
+            // 稀有度权重
+            if (rar == 1 && r.Range(100) < 45) { continue; }
+            if (rar == 2 && r.Range(100) < 80) { continue; }
+            if (this.run.HasRelic(id) || this.shopRelics.Contains(id)) { continue; }
+            this.shopRelics.Add(id);
+        }
+        while (this.shopItems.Count < 2) {
+            int id;
+            if (r.Range(100) < 55) { id = 100 + 1 + r.Range(Combo.TypeCount - 1); }
+            else { id = r.Range(6); }
+            if (this.shopItems.Contains(id)) { continue; }
+            this.shopItems.Add(id);
+        }
+        for (int i = 0; i < 5; i = i + 1) { this.shopSold.Add(false); }
+    }
+
+    void DrawShop() {
+        double x0 = 330; double y0 = 140;
+        G.TextC(HandCX, y0 + 24, "集 市", 0xFFF6D27A, 34, true);
+        G.TextC(HandCX, y0 + 58, "下一关：" + this.run.LandlordName() + "  ·  目标 " + Fmt.Num(this.run.Target()), 0xFFCDB58A, 15, false);
+        // 法宝
+        for (int i = 0; i < 3; i = i + 1) {
+            double w = 200; double h = 262;
+            double x = HandCX - 1.5 * w - 40 + i * (w + 40) + 20 - 20;
+            double y = y0 + 84;
+            this.ShopRelicCard(i, x, y, w, h);
+        }
+        // 消耗品
+        for (int i = 0; i < 2; i = i + 1) {
+            double w = 300; double h = 108;
+            double x = HandCX - w - 12 + i * (w + 24);
+            double y = y0 + 364;
+            this.ShopItemCard(i, x, y, w, h);
+        }
+        if (this.Btn(HandCX - 230, 650, 180, 46, "刷新 ¥" + Convert.ToString(this.rerollCost), 0xFF2F5C9E, this.run.money >= this.rerollCost, 18)) {
+            this.run.money = this.run.money - this.rerollCost;
+            this.rerollCost = this.rerollCost + 1;
+            this.RollShop();
+            Sound.Deal();
+        }
+        if (this.Btn(HandCX + 50, 650, 180, 46, "下一关 →", 0xFFD0452B, true, 20)) {
+            this.Go(SBlind);
+        }
+    }
+
+    void ShopRelicCard(int i, double x, double y, double w, double h) {
+        if (i >= this.shopRelics.Count) { return; }
+        int id = this.shopRelics[i];
+        bool sold = this.shopSold[i];
+        double hov = this.Hit(x, y, w, h) && !sold ? 1 : 0;
+        double lift = hov * 6;
+        G.Shadow(x, y + 6 - lift, w, h, 16, 16, 0xA0000000);
+        G.RGrad(x, y - lift, w, h, 16, 0xFF3A1416, 0xFF200A0C);
+        G.RStroke(x, y - lift, w, h, 16, hov > 0 ? 0xFFE2B85C : 0xFF6B4A22, 1.8);
+        if (sold) {
+            G.TextC(x + w / 2, y + h / 2, "已售", 0x80CDB58A, 26, true);
+            return;
+        }
+        Art.RelicIcon(id, x + w / 2 - 40, y + 18 - lift, 80, hov * 0.5, 0);
+        G.TextC(x + w / 2, y + 120 - lift, Relic.Name(id), 0xFFFFF1CF, 20, true);
+        int rar = Relic.Rarity(id);
+        G.TextC(x + w / 2, y + 144 - lift, Art.RarityName(rar), rar == 2 ? 0xFFE7B649 : (rar == 1 ? 0xFF8FA8FF : 0xFFB09870), 13, false);
+        G.TextWrap(x + 16, y + 160 - lift, w - 32, Relic.Desc(id), 0xFFF0E4CC, 14, 19);
+        int price = Relic.Price(id);
+        bool can = this.run.money >= price && this.run.relics.Count < this.run.maxRelics;
+        string label = this.run.relics.Count >= this.run.maxRelics ? "法宝已满" : "¥" + Convert.ToString(price) + " 购买";
+        if (this.Btn(x + 30, y + h - 50 - lift, w - 60, 38, label, 0xFFB8892A, can, 16)) { this.BuyRelic(i); }
+    }
+
+    public bool BuyRelic(int i) {
+        if (i >= this.shopRelics.Count || this.shopSold[i]) { return false; }
+        int id = this.shopRelics[i];
+        int price = Relic.Price(id);
+        if (this.run.money < price || this.run.relics.Count >= this.run.maxRelics) { return false; }
+        this.run.money = this.run.money - price;
+        this.run.relics.Add(new Relic(id));
+        this.shopSold[i] = true;
+        Sound.Coin();
+        this.fx.Burst(this.RelicX(this.run.relics.Count - 1) + 38, 58, 26, 0xFFFFD34D, 380, 5);
+        this.relicShake[this.run.relics.Count - 1] = 1;
+        return true;
+    }
+
+    public bool BuyItem(int i) {
+        if (i >= this.shopItems.Count || this.shopSold[3 + i]) { return false; }
+        int id = this.shopItems[i];
+        int price = Consumable.Price(id);
+        if (this.run.money < price || this.run.consumables.Count >= this.run.maxConsumables) { return false; }
+        this.run.money = this.run.money - price;
+        this.run.consumables.Add(id);
+        this.shopSold[3 + i] = true;
+        Sound.Coin();
+        return true;
+    }
+
+    void ShopItemCard(int i, double x, double y, double w, double h) {
+        if (i >= this.shopItems.Count) { return; }
+        int id = this.shopItems[i];
+        bool sold = this.shopSold[3 + i];
+        G.Shadow(x, y + 5, w, h, 14, 14, 0xA0000000);
+        G.RGrad(x, y, w, h, 14, 0xFF3A1416, 0xFF200A0C);
+        G.RStroke(x, y, w, h, 14, 0xFF6B4A22, 1.5);
+        if (sold) { G.TextC(x + w / 2, y + h / 2, "已售", 0x80CDB58A, 22, true); return; }
+        Art.ConsumableIcon(id, x + 14, y + 12, 62, 84, 0);
+        G.TextL(x + 92, y + 26, Consumable.Name(id), 0xFFFFF1CF, 18, true);
+        G.TextWrap(x + 92, y + 42, w - 104, Consumable.Desc(id), 0xFFE0D2B6, 13, 17);
+        int price = Consumable.Price(id);
+        bool can = this.run.money >= price && this.run.consumables.Count < this.run.maxConsumables;
+        if (this.Btn(x + w - 100, y + h - 40, 88, 30, "¥" + Convert.ToString(price), 0xFFB8892A, can, 15)) { this.BuyItem(i); }
+    }
+
+    // ---------------- 结局 ----------------
+    void DrawOver(bool won) {
+        double t = Ease.OutBack(Math.Min(1, this.stateTime * 2.5));
+        G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, G.A(0xA0000000, Math.Min(1, this.stateTime * 2)));
+        double w = 480; double h = 420;
+        double x = HandCX - w / 2; double y = 160 + (1 - t) * 60;
+        Art.Panel(x, y, w, h, 22);
+        if (won) {
+            G.TextC(HandCX, y + 64, "炸 翻 天 ！", 0xFFF6D27A, 52, true);
+            G.TextC(HandCX, y + 108, "八底地主尽数管上", 0xFFE8D2A4, 18, false);
+        } else {
+            G.TextC(HandCX, y + 64, "地主赢了", 0xFFFF7A5C, 48, true);
+            G.TextC(HandCX, y + 108, "倒在第 " + Convert.ToString(this.run.ante) + " 底 · " + this.run.LandlordName(), 0xFFE8D2A4, 18, false);
+        }
+        double ly = y + 156;
+        this.StatLine(x, w, ly, "最高单手", Fmt.Num(this.run.bestHand)); ly = ly + 36;
+        this.StatLine(x, w, ly, "出牌次数", Convert.ToString(this.run.handsPlayed)); ly = ly + 36;
+        this.StatLine(x, w, ly, "管上次数", Convert.ToString(this.run.beats)); ly = ly + 36;
+        this.StatLine(x, w, ly, "种子", Convert.ToString(this.run.seed));
+        if (this.stateTime > 0.6) {
+            if (this.Btn(x + 40, y + h - 76, 190, 50, "同种子重来", 0xFF2F5C9E, true, 18)) { this.NewRun(this.run.seed); return; }
+            if (this.Btn(x + w - 230, y + h - 76, 190, 50, "新的一局", 0xFFD0452B, true, 18)) {
+                this.seedShown = (int)((this.seedShown * 7919L + 104729L) % 900000L) + 100000;
+                this.NewRun(this.seedShown);
+            }
+        }
+    }
+    void StatLine(double x, double w, double y, string k, string v) {
+        G.TextL(x + 60, y, k, 0xFFCDB58A, 17, false);
+        G.TextR(x + w - 60, y, v, 0xFFFFF1CF, 19, true);
+        G.Line(x + 60, y + 16, x + w - 60, y + 16, 0x30E2B85C, 1);
+    }
+}

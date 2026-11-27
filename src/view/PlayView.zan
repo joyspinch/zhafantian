@@ -342,6 +342,12 @@ public partial class Game {
         if (got.Count > 0) { this.Achieve(got); }
     }
 
+    public void ToggleMute() {
+        Sound.ToggleMute();
+        this.profile.data.muted = Sound.Muted();
+        this.profile.Save();
+    }
+
     public string AnteLabel() {
         if (this.run.ante > RunState.MaxAnte || this.run.endless) { return "无尽 · 第 " + Convert.ToString(this.run.ante) + " 底"; }
         return "第 " + Convert.ToString(this.run.ante) + " / 8 底";
@@ -430,7 +436,7 @@ public partial class Game {
             this.LayoutHand();
         }
         if (this.Btn(HandCX - 282, y + 6, 92, 36, Sound.Muted() ? "声音:关" : "声音:开", 0xFF5B4630, true, 15)) {
-            Sound.ToggleMute();
+            this.ToggleMute();
         }
     }
 

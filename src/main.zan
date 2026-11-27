@@ -216,7 +216,7 @@ public class Loop : IGuiHostLoop {
             } else if (code == 68) {
                 if (g.state == Game.SPlay) { g.DoDiscard(); }
             } else if (code == 77) {
-                Sound.ToggleMute();
+                g.ToggleMute();
             }
         }
     }

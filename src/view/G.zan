@@ -182,24 +182,17 @@ public class G {
         G.TextC(cx + off, cy + off, s, shadow, size, true);
         G.TextC(cx, cy, s, col, size, true);
     }
-    // 简单按宽度自动换行（逐字）
+    // 按宽度自动换行（Platform.TextFit：西文按词、中日按字、避头尾）。返回下一行的 y
     public static double TextWrap(double x, double y, double maxW, string s, int col, double size, double lineH) {
-        string line = "";
+        if (s == null || s == "") { return y; }
+        List<string> lines = Platform.TextFit.Wrap(s, maxW, size, G.Measure);
         double yy = y;
-        List<string> chars = Txt.Chars(s);
-        for (int i = 0; i < chars.Count; i = i + 1) {
-            string ch = chars[i];
-            string trial = line + ch;
-            if (G.Measure(trial, size) > maxW && line != "") {
-                G.Text(x, yy, line, col, size, false);
-                yy = yy + lineH;
-                line = ch;
-            } else {
-                line = trial;
-            }
-        }
-        if (line != "") { G.Text(x, yy, line, col, size, false); yy = yy + lineH; }
+        for (int i = 0; i < lines.Count; i = i + 1) { G.Text(x, yy, lines[i], col, size, false); yy = yy + lineH; }
         return yy;
+    }
+    public static int WrapCount(string s, double maxW, double size) {
+        if (s == null || s == "") { return 0; }
+        return Platform.TextFit.Wrap(s, maxW, size, G.Measure).Count;
     }
 
     // ---- 离屏图层：缩放/旋转/整体透明 ----

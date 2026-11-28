@@ -124,6 +124,10 @@ public partial class Game {
         this.selRelic = -1;
     }
 
+    public static string BlindName(int b) {
+        return b == 0 ? Lx.D("blind.small", "小地主") : (b == 1 ? Lx.D("blind.big", "大地主") : Lx.D("blind.boss", "Boss 地主"));
+    }
+
     public void Toast(string s) { this.toast = s; this.toastT = 2.2; }
 
     // ---------------- 流程 ----------------
@@ -337,7 +341,7 @@ public partial class Game {
                 this.hand.Remove(es);
                 es.ty = es.y + 200; es.trot = -30; es.dying = true;
                 this.flying.Add(es);
-                this.Toast("大胃王吃掉了你的 " + eaten.Label());
+                this.Toast(Lx.F("msg.eaten", "{0}吃掉了你的 {1}", BossRule.Title(11), eaten.Label()));
             }
         }
         for (int i = 0; i < this.played.Count; i = i + 1) {
@@ -371,7 +375,7 @@ public partial class Game {
 
     void Lose() {
         if (Flow.TrySave(this.run, this.round)) {
-            this.Toast("金蝉脱壳！这一关算你过了");
+            this.Toast(Lx.F("msg.saved", "{0}！这一关算你过了", Relic.Name(75)));
             this.WinRound(true);
             return;
         }

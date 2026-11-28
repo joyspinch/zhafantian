@@ -16,6 +16,10 @@ public class Lx {
     public static string F(string key, string zh, string a0) { return Loc.Format(Lx.D(key, zh), Lx.A(a0, null, null)); }
     public static string F(string key, string zh, string a0, string a1) { return Loc.Format(Lx.D(key, zh), Lx.A(a0, a1, null)); }
     public static string F(string key, string zh, string a0, string a1, string a2) { return Loc.Format(Lx.D(key, zh), Lx.A(a0, a1, a2)); }
+    public static string Fn5(string key, string zh, string a0, string a1, string a2, string a3, string a4) {
+        List<string> l = Lx.A(a0, a1, a2); l.Add(a3); l.Add(a4);
+        return Loc.Format(Lx.D(key, zh), l);
+    }
     static List<string> A(string a0, string a1, string a2) {
         List<string> l = new List<string>();
         l.Add(a0);

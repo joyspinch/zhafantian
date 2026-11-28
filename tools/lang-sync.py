@@ -8,7 +8,7 @@ here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(here)
 common = os.environ.get("COMMON", "../common")
 zan = os.environ.get("ZAN_HOME", os.path.expanduser("~/Desktop/zan-lang"))
-calls = "Loc.TOr,Loc.FOr,Loc.T,Loc.F,Tr.T,Tr.F,Lx.D,Lx.F"
+calls = "Loc.TOr,Loc.FOr,Loc.T,Loc.F,Tr.T,Tr.F,Lx.D,Lx.F,Lx.Fn5"
 r = subprocess.run([sys.executable, "-I", f"{common}/platform/tools/loc.py", "extract", "src", "--calls", calls,
                     "--pack", "lang/zh-Hans.json", "--write-pack", "--out", "build/loc-candidates.tsv"])
 if r.returncode != 0:

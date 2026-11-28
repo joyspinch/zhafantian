@@ -191,7 +191,7 @@ public class PadTest {
         }
         if (s == 6) {
             if (g.Paused()) { this.Fail("back did not close pause"); }
-            if (this.NavTo(g, "b:开 局", 0)) { this.stage = 7; this.cool = 0.5; }
+            if (this.NavTo(g, "b:" + Lx.D("menu.start", "开 局"), 0)) { this.stage = 7; this.cool = 0.5; }
             return;
         }
         if (s == 7) {
@@ -203,10 +203,10 @@ public class PadTest {
         }
         if (s == 8) {
             // 主循环：一直玩到第 2 底的集市买过东西
-            if (g.state == Game.SBlind) { if (this.NavTo(g, "b:开 打", 0)) { this.cool = 0.5; } return; }
+            if (g.state == Game.SBlind) { if (this.NavTo(g, "b:" + Lx.D("blind.fight", "开 打"), 0)) { this.cool = 0.5; } return; }
             if (g.state == Game.SPlay) { this.PlayTurn(g); return; }
             if (g.state == Game.SScore) { return; }
-            if (g.state == Game.SCash) { if (g.stateTime > 0.7 && this.NavTo(g, "b:收下", 0)) { this.cool = 0.4; } return; }
+            if (g.state == Game.SCash) { if (g.stateTime > 0.7 && this.NavTo(g, "b:" + Lx.F("cash.collect", "收下 ¥{0}", "").Replace("¥", "").Trim(), 0)) { this.cool = 0.4; } return; }
             if (g.state == Game.SShop) { this.ShopTurn(g); return; }
             if (g.state == Game.SOver) { this.Log("run lost at ante " + Convert.ToString(g.run.ante) + " (fine for this test)"); this.stage = 10; return; }
             return;
@@ -260,7 +260,7 @@ public class PadTest {
                     // 法宝购买按钮按 x 排序登记：找第 i 个未售出的
                     int nth = 0;
                     for (int k = 0; k < i; k = k + 1) { if (!g.shop.sold[k]) { nth = nth + 1; } }
-                    if (this.NavTo(g, "~购买", nth)) { this.cool = 0.4; }
+                    if (this.NavTo(g, "~" + Lx.F("shop.buy", "¥{0} 购买", "#").Split('#')[1].Trim(), nth)) { this.cool = 0.4; }
                     return;
                 }
             }
@@ -272,7 +272,7 @@ public class PadTest {
             this.stage = 9;
             return;
         }
-        if (this.NavTo(g, "b:下一关", 0)) { this.boughtHere = false; this.cool = 0.4; }
+        if (this.NavTo(g, "b:" + Lx.D("shop.nextBtn", "下一关 →"), 0)) { this.boughtHere = false; this.cool = 0.4; }
     }
 
     void Finish() {

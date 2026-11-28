@@ -165,7 +165,7 @@ public class Art {
     // ---- 法宝 ----
     public static int RarityTop(int rar) { return rar == 2 ? 0xFFE7B649 : (rar == 1 ? 0xFF3E58A8 : 0xFF8A4B2A); }
     public static int RarityBot(int rar) { return rar == 2 ? 0xFF8C5A12 : (rar == 1 ? 0xFF1C2858 : 0xFF4A2412); }
-    public static string RarityName(int rar) { return rar == 2 ? "传说" : (rar == 1 ? "稀有" : "普通"); }
+    public static string RarityName(int rar) { return rar == 2 ? Lx.D("rarity.2", "传说") : (rar == 1 ? Lx.D("rarity.1", "稀有") : Lx.D("rarity.0", "普通")); }
 
     public static void RelicIcon(int id, double x, double y, double size, double hl, double stacks) {
         int rar = Relic.Rarity(id);

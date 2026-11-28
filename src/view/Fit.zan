@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using Platform;
+
+namespace Zft;
+
+// 版面适配（Platform.TextFit）：外文常比中文宽 1.5–2.5 倍。
+//   单行：放不下先缩字号到 minSize，再不行截断加「…」。
+//   段落：TextFit.Fit 按宽换行（西文按词、中日按字、避头尾）→ 缩字号 → 截断。
+public class Fit {
+    public static int truncations;   // 本次运行发生截断的次数（伪本地化巡演时看）
+
+    // 单行适配后的字号；s 被截断时经 outText 返回
+    public static double One(string s, double maxW, double size, double minSize, out string outText) {
+        outText = s;
+        if (s == null || s == "" || maxW <= 0) { return size; }
+        double w = G.Measure(s, size);
+        if (w <= maxW) { return size; }
+        double sz = Math.Max(minSize, Math.Floor(size * maxW / w * 10) / 10);
+        while (sz > minSize && G.Measure(s, sz) > maxW) { sz = sz - 0.5; }
+        if (G.Measure(s, sz) <= maxW) { return sz; }
+        FitResult r = TextFit.FitEx(s, maxW, sz * TextFit.lineSpacing, sz, sz, G.Measure, true);
+        outText = r.lines.Count > 0 ? r.lines[0] : TextFit.ellipsisMark;
+        Fit.truncations = Fit.truncations + 1;
+        return sz;
+    }
+    public static void TextC(double cx, double cy, double maxW, string s, int col, double size, double minSize, bool bold) {
+        string t; double sz = Fit.One(s, maxW, size, minSize, out t); G.TextC(cx, cy, t, col, sz, bold);
+    }
+    public static void TextL(double x, double cy, double maxW, string s, int col, double size, double minSize, bool bold) {
+        string t; double sz = Fit.One(s, maxW, size, minSize, out t); G.TextL(x, cy, t, col, sz, bold);
+    }
+    public static void TextR(double rx, double cy, double maxW, string s, int col, double size, double minSize, bool bold) {
+        string t; double sz = Fit.One(s, maxW, size, minSize, out t); G.TextR(rx, cy, t, col, sz, bold);
+    }
+    // 段落：左上角 (x, y)，盒子 w×h（h=0 不限高）；返回实际高度
+    public static double Para(double x, double y, double w, double h, string s, int col, double size, double minSize) {
+        if (s == null || s == "") { return 0; }
+        FitResult r = TextFit.Fit(s, w, h, size, minSize, G.Measure);
+        if (r.truncated) { Fit.truncations = Fit.truncations + 1; }
+        for (int i = 0; i < r.lines.Count; i = i + 1) { G.Text(x, y + i * r.lineHeight, r.lines[i], col, r.size, false); }
+        return r.lines.Count * r.lineHeight;
+    }
+    // 段落居中
+    public static double ParaC(double cx, double y, double w, double h, string s, int col, double size, double minSize, bool bold) {
+        if (s == null || s == "") { return 0; }
+        FitResult r = TextFit.Fit(s, w, h, size, minSize, G.Measure);
+        if (r.truncated) { Fit.truncations = Fit.truncations + 1; }
+        for (int i = 0; i < r.lines.Count; i = i + 1) {
+            double lw = G.Measure(r.lines[i], r.size);
+            G.Text(cx - lw / 2, y + i * r.lineHeight, r.lines[i], col, r.size, bold);
+        }
+        return r.lines.Count * r.lineHeight;
+    }
+}

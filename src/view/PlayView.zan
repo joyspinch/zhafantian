@@ -139,30 +139,29 @@ public partial class Game {
         int blind = this.run.blind;
         string name = this.run.LandlordName();
         Art.Landlord(x + 50, 66, 32, blind, name);
-        G.TextL(x + 96, 52, name, 0xFFFFF1CF, 24, true);
-        string sub = blind == 0 ? "小地主" : (blind == 1 ? "大地主" : "Boss 地主");
-        G.TextL(x + 96, 82, sub + " · 第 " + Convert.ToString(this.run.ante) + " 底", 0xFFCDB58A, 15, false);
+        Fit.TextL(x + 96, 52, w - 110, name, 0xFFFFF1CF, 24, 13, true);
+        Fit.TextL(x + 96, 82, w - 110, Game.BlindName(blind) + " · " + Lx.F("ante.n", "第 {0} 底", Lx.I(this.run.ante)), 0xFFCDB58A, 15, 10, false);
         double y = 112;
         if (this.round.bossRule >= 0) {
             bool two = this.round.bossRule2 >= 0;
             Art.Inset(x + 14, y, w - 28, two ? 52 : 34, 8, 0x60C62F2B);
-            G.TextC(x + w / 2, y + 17, "规矩：" + BossRule.Desc(this.round.bossRule), 0xFFFFC2B0, two ? 13 : 15, true);
-            if (two) { G.TextC(x + w / 2, y + 37, "又：" + BossRule.Desc(this.round.bossRule2), 0xFFFFC2B0, 13, true); }
+            Fit.TextC(x + w / 2, y + 17, w - 40, Lx.F("boss.rule", "规矩：{0}", BossRule.Desc(this.round.bossRule)), 0xFFFFC2B0, two ? 13 : 15, 8, true);
+            if (two) { Fit.TextC(x + w / 2, y + 37, w - 40, Lx.F("boss.also", "又：{0}", BossRule.Desc(this.round.bossRule2)), 0xFFFFC2B0, 13, 8, true); }
             y = y + (two ? 60 : 42);
         } else {
             y = y + 6;
         }
         // 目标
         Art.Inset(x + 14, y, w - 28, 62, 10, 0x50000000);
-        G.TextL(x + 28, y + 18, "目标分", 0xFFCDB58A, 14, false);
+        G.TextL(x + 28, y + 18, Lx.D("hud.target", "目标分"), 0xFFCDB58A, 14, false);
         G.TextL(x + 28, y + 42, Fmt.Num(this.round.target), 0xFFFF7A5C, 28, true);
         Art.Coin(x + w - 70, y + 42, 9);
         G.TextL(x + w - 56, y + 42, "+" + Convert.ToString(this.round.Has(5) ? 0 : this.run.Reward()), 0xFFFFD34D, 16, true);
-        G.TextR(x + w - 26, y + 18, "过关奖励", 0xFFCDB58A, 12, false);
+        Fit.TextR(x + w - 26, y + 18, 110, Lx.D("cash.reward", "过关奖励"), 0xFFCDB58A, 12, 8, false);
         y = y + 72;
         // 本关得分
         Art.Inset(x + 14, y, w - 28, 74, 10, 0x50000000);
-        G.TextL(x + 28, y + 18, "本关得分", 0xFFCDB58A, 14, false);
+        G.TextL(x + 28, y + 18, Lx.D("hud.score", "本关得分"), 0xFFCDB58A, 14, false);
         G.TextL(x + 28, y + 48, Fmt.Num(this.dispScore), 0xFFFFF1CF, 34, true);
         double prog = Ease.Clamp01(this.dispScore / Math.Max(1, this.round.target));
         G.RRect(x + 28, y + 64, w - 56, 4, 2, 0x40000000);
@@ -174,22 +173,22 @@ public partial class Game {
         // 出牌 / 换牌
         double bw = (w - 28 - 10) / 2;
         Art.Inset(x + 14, y, bw, 58, 10, 0x50000000);
-        G.TextC(x + 14 + bw / 2, y + 17, "出牌", 0xFFCDB58A, 13, false);
+        Fit.TextC(x + 14 + bw / 2, y + 17, bw - 8, Lx.D("hud.plays", "出牌"), 0xFFCDB58A, 13, 8, false);
         G.TextC(x + 14 + bw / 2, y + 40, Convert.ToString(this.round.playsLeft), 0xFFFF8A6A, 26, true);
         Art.Inset(x + 24 + bw, y, bw, 58, 10, 0x50000000);
-        G.TextC(x + 24 + bw + bw / 2, y + 17, "换牌", 0xFFCDB58A, 13, false);
+        Fit.TextC(x + 24 + bw + bw / 2, y + 17, bw - 8, Lx.D("hud.discards", "换牌"), 0xFFCDB58A, 13, 8, false);
         G.TextC(x + 24 + bw + bw / 2, y + 40, Convert.ToString(this.round.discardsLeft), 0xFF7FB2FF, 26, true);
         y = y + 68;
         this.DrawMoneyRow(x + 14, y, w - 28);
         y = y + 56;
-        G.TextC(x + w / 2, y + 12, this.AnteLabel() + "  ·  " + Stake.Label(this.run.stake) + "  ·  种子 " + Convert.ToString(this.run.seed), 0x90CDB58A, 13, false);
+        Fit.TextC(x + w / 2, y + 12, w - 16, this.AnteLabel() + "  ·  " + Stake.Label(this.run.stake) + "  ·  " + Lx.F("menu.seed", "种子 {0}", Lx.I(this.run.seed)), 0x90CDB58A, 13, 8, false);
     }
 
     void DrawMoneyRow(double x, double y, double w) {
         Art.Inset(x, y, w, 46, 10, 0x50000000);
         Art.Coin(x + 26, y + 23, 12);
         G.TextL(x + 46, y + 24, Convert.ToString(this.run.money), 0xFFFFD34D, 26, true);
-        G.TextR(x + w - 14, y + 24, "铜钱", 0xFFCDB58A, 14, false);
+        G.TextR(x + w - 14, y + 24, Lx.D("hud.coins", "铜钱"), 0xFFCDB58A, 14, false);
     }
 
     void DrawComboBox(double x, double y, double w) {
@@ -208,10 +207,10 @@ public partial class Game {
                 int lv = this.run.levels[c.type];
                 chips = Combo.BaseChips(c.type) + Combo.StepChips(c.type) * (lv - 1);
                 mult = Combo.BaseMult(c.type) + Combo.StepMult(c.type) * (lv - 1);
-                if (ComboRules.Beats(c, this.round.table)) { beatTag = "可管上"; }
+                if (ComboRules.Beats(c, this.round.table)) { beatTag = Lx.D("hud.canBeat", "可管上"); }
             }
         }
-        string title = c.Valid() ? Combo.Name(c.type) : (this.round.SelectedCount() > 0 && this.state == SPlay ? "不成牌型" : "选牌出招");
+        string title = c.Valid() ? Combo.Name(c.type) : (this.round.SelectedCount() > 0 && this.state == SPlay ? Combo.Name(0) : Lx.D("hud.pick", "选牌出招"));
         int tc = c.Valid() ? 0xFFFFF1CF : 0xFF9A8A70;
         G.TextL(x + 14, y + 22, title, tc, 22, true);
         if (c.Valid()) {
@@ -261,7 +260,7 @@ public partial class Game {
             }
             if (this.selRelic == i) {
                 int price = this.run.SellPrice(r.id);
-                if (this.Btn(x - 2, y + 82, 80, 30, "卖 ¥" + Convert.ToString(price), 0xFF8A6A2A, true, 14)) {
+                if (this.Btn(x - 2, y + 82, 80, 30, Lx.F("ui.sell", "卖 ¥{0}", Lx.I(price)), 0xFF8A6A2A, true, 14)) {
                     Shop.SellRelic(this.run, i);
                     this.selRelic = -1;
                     Sound.Coin();
@@ -285,7 +284,7 @@ public partial class Game {
             bool sel = this.selConsumable == i;
             Art.ConsumableIcon(id, x, y - (sel ? 6 : 0), 62, 84, sel ? 0.9 : (hov ? 0.5 : 0));
             if (hov) {
-                this.Tip(x - 170, y + 94, Consumable.Name(id), Consumable.Desc(id), Consumable.IsBook(id) ? "秘籍" : "符");
+                this.Tip(x - 170, y + 94, Consumable.Name(id), Consumable.Desc(id), Consumable.IsBook(id) ? Lx.D("item.kindBook", "秘籍") : Lx.D("item.kindTalisman", "符"));
                 if (this.clicked) {
                     this.clicked = false;
                     this.selConsumable = sel ? -1 : i;
@@ -299,8 +298,8 @@ public partial class Game {
             int id = this.run.consumables[i];
             double x = this.ConsX(i) - 9;
             bool can = this.CanUseConsumable(id);
-            if (this.Btn(x, 108, 80, 30, "使用", 0xFF2E8B6A, can, 14)) { this.UseConsumable(i); return; }
-            if (this.Btn(x, 142, 80, 26, "卖 ¥1", 0xFF6A5A3A, true, 12)) {
+            if (this.Btn(x, 108, 80, 30, Lx.D("ui.use", "使用"), 0xFF2E8B6A, can, 14)) { this.UseConsumable(i); return; }
+            if (this.Btn(x, 142, 80, 26, Lx.F("ui.sell", "卖 ¥{0}", "1"), 0xFF6A5A3A, true, 12)) {
                 this.run.consumables.RemoveAt(i);
                 this.run.money = this.run.money + 1;
                 this.selConsumable = -1;
@@ -360,7 +359,7 @@ public partial class Game {
 
     public void ToggleMute() {
         Plat.SetMuted(!Sound.Muted());
-        this.Toast(Sound.Muted() ? "已静音" : "声音已打开");
+        this.Toast(Sound.Muted() ? Lx.D("msg.muted", "已静音") : Lx.D("msg.unmuted", "声音已打开"));
     }
 
     public void ToggleSort() {
@@ -371,14 +370,14 @@ public partial class Game {
     }
 
     public string AnteLabel() {
-        if (this.run.ante > RunState.MaxAnte || this.run.endless) { return "无尽 · 第 " + Convert.ToString(this.run.ante) + " 底"; }
-        return "第 " + Convert.ToString(this.run.ante) + " / 8 底";
+        if (this.run.ante > RunState.MaxAnte || this.run.endless) { return Lx.F("ante.endless", "无尽 · 第 {0} 底", Lx.I(this.run.ante)); }
+        return Lx.F("ante.of8", "第 {0} / 8 底", Lx.I(this.run.ante));
     }
 
     void DrawTableArea() {
         // 地主的牌
         string who = this.run.LandlordName();
-        G.TextC(HandCX, 152, who + " 出牌：" + this.round.table.Describe(), 0xFFF3E2B8, 17, true);
+        G.TextC(HandCX, 152, Lx.F("table.landlordPlays", "{0} 出牌：{1}", who, this.round.table.Describe()), 0xFFF3E2B8, 17, true);
         for (int i = 0; i < this.table.Count; i = i + 1) { this.DrawSprite(this.table[i], 0); }
         // 能否管上提示
         if (this.state == SPlay) {
@@ -387,11 +386,11 @@ public partial class Game {
                 bool beat = ComboRules.Beats(sel, this.round.table);
                 if (beat && sel.IsBomb() && this.round.Has(9)) { beat = false; }
                 string bf = this.round.Has(12) ? "1.5" : (this.run.HasRelic(1) ? "3" : "2");
-                string t = beat ? "能管上！×" + bf : "管不上";
+                string t = beat ? Lx.F("table.canBeat", "能管上！×{0}", bf) : Lx.D("table.cantBeat", "管不上");
                 int col = beat ? 0xFFFF6A50 : 0x90CDB58A;
                 G.TextC(HandCX, 280, t, col, beat ? 20 : 15, true);
             } else if (this.round.SelectedCount() == 0) {
-                G.TextC(HandCX, 280, "压过地主这手牌即可「管上」，倍率翻倍", 0x80CDB58A, 14, false);
+                Fit.TextC(HandCX, 280, 820, Lx.D("table.hint", "压过地主这手牌即可「管上」，倍率翻倍"), 0x80CDB58A, 14, 9, false);
             }
         }
     }
@@ -399,7 +398,7 @@ public partial class Game {
     void DrawPile() {
         double x = 1168; double y = 150;
         if (this.Hit(x, y - 6, 62, 92)) {
-            this.Tip(x - 180, y + 110, "牌组", "点击查看牌组构成", "");
+            this.Tip(x - 180, y + 110, Lx.D("hint.deck", "牌组"), Lx.D("table.deckTip", "点击查看牌组构成"), "");
             if (this.clicked && this.state == SPlay) { this.clicked = false; this.showDeck = true; Sound.Tick(); }
         }
         int n = this.round.pile.Count;
@@ -420,7 +419,7 @@ public partial class Game {
             double a = t < 0.18 ? t / 0.18 : 1.0;
             double cx = HandCX + 230; double cy = 370;
             if (G.PushBox(cx, cy, 130, 130, sc, -12, a)) {
-                Art.Seal(65, 65, 120, 1, "管上");
+                Art.Seal(65, 65, 120, 1, Lx.D("seal.beat", "管上"));
                 G.PopBox();
             }
         }
@@ -440,7 +439,7 @@ public partial class Game {
         if (hi >= 0 && this.state == SPlay) {
             Card c = this.hand[hi].card;
             if (c.enh != 0) {
-                this.Tip(this.hand[hi].x - 40, this.hand[hi].y - 96, c.Label() + " · " + Card.EnhName(c.enh), Card.EnhDesc(c.enh), "改造");
+                this.Tip(this.hand[hi].x - 40, this.hand[hi].y - 96, c.Label() + " · " + Card.EnhName(c.enh), Card.EnhDesc(c.enh), Lx.D("enh.tag", "改造"));
             }
         }
     }
@@ -449,11 +448,11 @@ public partial class Game {
         double y = 650;
         bool canD = this.CanDiscard();
         bool canP = this.CanPlay();
-        if (this.Btn(HandCX - 166, y, 150, 46, "换牌", 0xFF2F5C9E, canD, 20)) { this.DoDiscard(); }
-        if (this.Btn(HandCX + 16, y, 150, 46, "出牌", 0xFFD0452B, canP, 20)) { this.DoPlay(); }
-        string sl = this.sortBySuit ? "按花色" : "按点数";
+        if (this.Btn(HandCX - 166, y, 150, 46, Lx.D("act.discard", "换牌"), 0xFF2F5C9E, canD, 20)) { this.DoDiscard(); }
+        if (this.Btn(HandCX + 16, y, 150, 46, Lx.D("act.play", "出牌"), 0xFFD0452B, canP, 20)) { this.DoPlay(); }
+        string sl = this.sortBySuit ? Lx.D("ui.sortSuit", "按花色") : Lx.D("ui.sortRank", "按点数");
         if (this.Btn(HandCX + 190, y + 6, 92, 36, sl, 0xFF5B4630, this.state == SPlay, 15)) { this.ToggleSort(); }
-        if (this.Btn(HandCX - 282, y + 6, 92, 36, Sound.Muted() ? "声音:关" : "声音:开", 0xFF5B4630, true, 15)) {
+        if (this.Btn(HandCX - 282, y + 6, 92, 36, Sound.Muted() ? Lx.D("ui.soundOff", "声音:关") : Lx.D("ui.soundOn", "声音:开"), 0xFF5B4630, true, 15)) {
             this.ToggleMute();
         }
     }
@@ -463,14 +462,14 @@ public partial class Game {
         double w = 230;
         double x = Math.Max(8, Math.Min(G.W - w - 8, this.tipX));
         // 先测高度
-        double lines = Math.Ceiling(G.Measure(this.tipBody, 15) / (w - 24)) + 1;
+        double lines = G.WrapCount(this.tipBody, w - 24, 15) + 1;
         double h = 44 + lines * 20;
         double y = this.tipY;
         if (y + h > G.H - 8) { y = G.H - 8 - h; }
         G.Shadow(x, y + 4, w, h, 10, 14, 0xC0000000);
         G.RRect(x, y, w, h, 10, 0xF51A0B0C);
         G.RStroke(x, y, w, h, 10, 0xFF9C7A3A, 1.5);
-        G.TextL(x + 12, y + 20, this.tipTitle, 0xFFFFE7A8, 18, true);
+        Fit.TextL(x + 12, y + 20, w - 24 - (this.tipTag != null && this.tipTag != "" ? G.Measure(this.tipTag, 12) + 8 : 0), this.tipTitle, 0xFFFFE7A8, 18, 11, true);
         if (this.tipTag != null && this.tipTag != "") {
             G.TextR(x + w - 12, y + 20, this.tipTag, 0xFFB09870, 12, false);
         }

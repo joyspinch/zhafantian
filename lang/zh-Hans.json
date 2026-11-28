@@ -208,7 +208,6 @@
   "hint.back": "返回",
   "hint.deck": "牌组",
   "hint.discard": "换牌",
-  "hint.move": "移动",
   "hint.pause": "暂停",
   "hint.play": "出牌",
   "hint.select": "选择",
@@ -550,6 +549,5 @@
   "unit.plusChips": "+{0} 筹",
   "unit.plusCoins": "+{0} 钱",
   "unit.plusMult": "+{0} 倍",
-  "unit.xMult": "×{0} 倍",
-  "键": "中文"
+  "unit.xMult": "×{0} 倍"
 }

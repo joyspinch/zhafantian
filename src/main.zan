@@ -46,7 +46,9 @@ public class Director {
         else if (s == 1) { this.Shot("01-menu"); g.showRules = true; this.wait = 10; }
         else if (s == 2 && g.showRules) { this.Shot("01b-rules"); g.showRules = false; g.showCollection = true; this.wait = 10; this.step = 2; }
         else if (s == 2 && g.showCollection) { this.Shot("01c-collection"); g.showCollection = false; g.showAch = true; this.wait = 10; this.step = 2; }
-        else if (s == 2 && g.showAch) { this.Shot("01d-achievements"); g.showAch = false; g.menuStake = 0; g.NewRun(20261127); this.wait = 40; this.step = 2; }
+        else if (s == 2 && g.showAch) { this.Shot("01d-achievements"); g.showAch = false; g.OpenSettings(); this.wait = 10; this.step = 2; }
+        else if (s == 2 && g.showSettings) { this.Shot("01e-settings"); g.CloseSettings(); g.OpenPause(false); this.wait = 10; this.step = 2; }
+        else if (s == 2 && g.showPause) { this.Shot("01f-pause"); g.showPause = false; g.menuStake = 0; g.NewRun(20261127); this.wait = 40; this.step = 2; }
         else if (s == 2) { this.Shot("02-blind"); g.StartRound(); this.wait = 70; }
         else if (s == 3) { this.Shot("03-deal"); g.showDeck = true; this.wait = 8; }
         else if (s == 4 && g.showDeck) { this.Shot("03b-deck"); g.showDeck = false; this.BotSelect(g); this.wait = 30; this.step = 4; }

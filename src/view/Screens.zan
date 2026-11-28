@@ -29,7 +29,7 @@ public partial class Game {
             Art.Seal(38, 38, 70, 1, Lx.D("seal.beat", "管上"));
             G.PopBox();
         }
-        G.TextC(640, 266, Lx.D("menu.tagline", "斗地主牌型 · 肉鸽构筑"), 0xFFE8D2A4, 22, false);
+        Fit.TextC(640, 266, 1000, Lx.D("menu.tagline", "斗地主牌型 · 肉鸽构筑"), 0xFFE8D2A4, 22, 13, false);
         G.Line(470, 290, 810, 290, 0x60E2B85C, 1.2);
         MetaData m = this.profile.data;
         this.DrawDeckPicker(70, 330, 330, 210, m);
@@ -40,13 +40,13 @@ public partial class Game {
             Sound.StartMusic();
             this.profile.Save();
         }
-        double bx = 640 - (6 * 128 + 5 * 12) / 2.0;
-        if (this.Btn(bx, 630, 128, 40, Lx.D("menu.daily", "每日挑战"), 0xFF8A3FB0, true, 16)) { this.NewDaily(); Sound.StartMusic(); }
-        if (this.Btn(bx + 140, 630, 128, 40, Lx.D("menu.collection", "图鉴"), 0xFF5B4630, true, 16)) { this.showCollection = true; }
-        if (this.Btn(bx + 280, 630, 128, 40, Lx.F("menu.achievements", "成就 {0}/{1}", Lx.I(m.AchCount()), Lx.I(Achievement.Count)), 0xFF5B4630, true, 15)) { this.showAch = true; }
-        if (this.Btn(bx + 420, 630, 128, 40, Lx.D("menu.rules", "怎么玩"), 0xFF5B4630, true, 16)) { this.showRules = true; }
-        if (this.Btn(bx + 700, 630, 128, 40, Tr.T("menu.settings"), 0xFF2F5C9E, true, 16)) { this.OpenSettings(); }
-        if (this.Btn(bx + 560, 630, 128, 40, Lx.D("menu.reseed", "换个种子"), 0xFF5B4630, true, 16)) {
+        double bx = 640 - (6 * 158 + 5 * 10) / 2.0;   // 外文按钮字长：六个按钮各 158 宽
+        if (this.Btn(bx, 630, 158, 40, Lx.D("menu.daily", "每日挑战"), 0xFF8A3FB0, true, 16)) { this.NewDaily(); Sound.StartMusic(); }
+        if (this.Btn(bx + 168, 630, 158, 40, Lx.D("menu.collection", "图鉴"), 0xFF5B4630, true, 16)) { this.showCollection = true; }
+        if (this.Btn(bx + 336, 630, 158, 40, Lx.F("menu.achievements", "成就 {0}/{1}", Lx.I(m.AchCount()), Lx.I(Achievement.Count)), 0xFF5B4630, true, 15)) { this.showAch = true; }
+        if (this.Btn(bx + 504, 630, 158, 40, Lx.D("menu.rules", "怎么玩"), 0xFF5B4630, true, 16)) { this.showRules = true; }
+        if (this.Btn(bx + 840, 630, 158, 40, Tr.T("menu.settings"), 0xFF2F5C9E, true, 16)) { this.OpenSettings(); }
+        if (this.Btn(bx + 672, 630, 158, 40, Lx.D("menu.reseed", "换个种子"), 0xFF5B4630, true, 16)) {
             this.seedShown = (int)((this.seedShown * 7919L + 104729L) % 900000L) + 100000;
         }
         if (m.runs > 0) {
@@ -57,47 +57,47 @@ public partial class Game {
         int day = MetaData.DayNumber();
         string daily = Lx.F("menu.dailyToday", "今日挑战：{0} · {1}", Deck.Name(MetaData.DailyDeck(day)), Stake.Label(MetaData.DailyStake(day)));
         if (m.dailyDay == MetaData.DailySeed(day) && m.dailyBest > 0) { daily = daily + " · " + Lx.F("menu.dailyBest", "今日最好 {0}", m.dailyBest >= 9 ? Lx.D("menu.dailyClear", "通关") : Lx.F("ante.n", "第 {0} 底", Lx.I(m.dailyBest))); }
-        G.TextC(640, 683, daily, 0xA0CDB58A, 13, false);
-        G.TextC(640, 704, Lx.F("menu.seed", "种子 {0}", Lx.I(this.seedShown)) + "    ·    " + Lx.F("menu.controls", "左键选牌  右键取消  {0} 出牌  {1} 换牌  Esc 暂停 / 设置", Plat.KeyLabel("play"), Plat.KeyLabel("discard")), 0x90CDB58A, 13, false);
+        Fit.TextC(640, 683, 1200, daily, 0xA0CDB58A, 13, 9, false);
+        Fit.TextC(640, 704, 1200, Lx.F("menu.seed", "种子 {0}", Lx.I(this.seedShown)) + "    ·    " + Lx.F("menu.controls", "左键选牌  右键取消  {0} 出牌  {1} 换牌  Esc 暂停 / 设置", Plat.KeyLabel("play"), Plat.KeyLabel("discard")), 0x90CDB58A, 13, 9, false);
     }
 
     void DrawDeckPicker(double x, double y, double w, double h, MetaData m) {
         Art.Panel(x, y, w, h, 16);
         int d = this.menuDeck;
         bool un = m.DeckUnlocked(d);
-        G.TextC(x + w / 2, y + 24, Lx.F("menu.deckN", "牌 组  {0} / {1}", Lx.I(d + 1), Lx.I(Deck.Count)), 0xFFCDB58A, 14, false);
+        Fit.TextC(x + w / 2, y + 24, w - 24, Lx.F("menu.deckN", "牌 组  {0} / {1}", Lx.I(d + 1), Lx.I(Deck.Count)), 0xFFCDB58A, 14, 9, false);
         if (this.Btn(x + 14, y + 44, 40, 40, "◀", 0xFF5B4630, true, 16)) { this.menuDeck = (d + Deck.Count - 1) % Deck.Count; }
         if (this.Btn(x + w - 54, y + 44, 40, 40, "▶", 0xFF5B4630, true, 16)) { this.menuDeck = (d + 1) % Deck.Count; }
         G.RRect(x + w / 2 - 70, y + 50, 26, 34, 4, un ? Deck.Color(d) : 0xFF3A3030);
         G.RStroke(x + w / 2 - 70, y + 50, 26, 34, 4, 0xFFE2B85C, 1.2);
-        G.TextL(x + w / 2 - 36, y + 66, un ? Deck.Name(d) : "???", 0xFFFFF1CF, 22, true);
+        Fit.TextL(x + w / 2 - 36, y + 66, w / 2 - 28, un ? Deck.Name(d) : "???", 0xFFFFF1CF, 22, 12, true);
         if (un) {
-            G.TextWrap(x + 24, y + 104, w - 48, Deck.Desc(d), 0xFFF0E4CC, 15, 20);
+            Fit.Para(x + 24, y + 96, w - 48, h - 96 - 44, Deck.Desc(d), 0xFFF0E4CC, 15, 10);
             int best = m.deckBest[d];
-            G.TextC(x + w / 2, y + h - 26, best >= 0 ? Lx.F("menu.deckBest", "最高通关：{0}", Stake.Label(best)) : Lx.D("menu.deckNever", "尚未用它通关"), best >= 0 ? 0xFFFFD34D : 0x90CDB58A, 14, false);
+            Fit.TextC(x + w / 2, y + h - 26, w - 24, best >= 0 ? Lx.F("menu.deckBest", "最高通关：{0}", Stake.Label(best)) : Lx.D("menu.deckNever", "尚未用它通关"), best >= 0 ? 0xFFFFD34D : 0x90CDB58A, 14, 9, false);
         } else {
             int a = Deck.UnlockAch(d);
-            G.TextWrap(x + 24, y + 104, w - 48, Lx.F("menu.unlockBy", "解锁条件：成就「{0}」— {1}", Achievement.Name(a), Achievement.Desc(a)), 0xFFFFA890, 15, 20);
+            Fit.Para(x + 24, y + 96, w - 48, h - 96 - 16, Lx.F("menu.unlockBy", "解锁条件：成就「{0}」— {1}", Achievement.Name(a), Achievement.Desc(a)), 0xFFFFA890, 15, 10);
         }
     }
 
     void DrawStakePicker(double x, double y, double w, double h, MetaData m) {
         Art.Panel(x, y, w, h, 16);
         int s = this.menuStake;
-        G.TextC(x + w / 2, y + 24, Lx.F("menu.stakeTitle", "加 倍（难度）  已解锁 0–{0}", Lx.I(m.stakeUnlocked)), 0xFFCDB58A, 14, false);
+        Fit.TextC(x + w / 2, y + 24, w - 24, Lx.F("menu.stakeTitle", "加 倍（难度）  已解锁 0–{0}", Lx.I(m.stakeUnlocked)), 0xFFCDB58A, 14, 9, false);
         if (this.Btn(x + 14, y + 44, 40, 40, "-", 0xFF5B4630, s > 0, 18)) { this.menuStake = s - 1; }
         if (this.Btn(x + w - 54, y + 44, 40, 40, "+", 0xFF5B4630, s < m.stakeUnlocked, 18)) { this.menuStake = s + 1; }
         G.TextC(x + w / 2, y + 66, Stake.Label(s), s == 0 ? 0xFFFFF1CF : 0xFFFF7A5C, 24, true);
         if (s == 0) {
-            G.TextWrap(x + 24, y + 104, w - 48, Lx.D("menu.stake0", "标准难度。用任意牌组在某档加倍通关，即可解锁下一档。"), 0xFFF0E4CC, 15, 20);
+            Fit.Para(x + 24, y + 96, w - 48, h - 96 - 16, Lx.D("menu.stake0", "标准难度。用任意牌组在某档加倍通关，即可解锁下一档。"), 0xFFF0E4CC, 15, 10);
             return;
         }
         // 列出累进惩罚（最多显示最近 5 条）
         double ly = y + 104;
         int from = Math.Max(1, s - 4);
-        if (from > 1) { G.TextL(x + 24, ly, Lx.F("menu.stakeMore", "……以及加倍 1–{0} 的全部惩罚", Lx.I(from - 1)), 0x90CDB58A, 13, false); ly = ly + 19; }
+        if (from > 1) { Fit.TextL(x + 24, ly, w - 40, Lx.F("menu.stakeMore", "……以及加倍 1–{0} 的全部惩罚", Lx.I(from - 1)), 0x90CDB58A, 13, 8, false); ly = ly + 19; }
         for (int i = from; i <= s; i = i + 1) {
-            G.TextL(x + 24, ly, Convert.ToString(i) + ". " + Stake.Desc(i), i == s ? 0xFFFFC2B0 : 0xFFE0D2B6, 14, i == s);
+            Fit.TextL(x + 24, ly, w - 40, Convert.ToString(i) + ". " + Stake.Desc(i), i == s ? 0xFFFFC2B0 : 0xFFE0D2B6, 14, 8, i == s);
             ly = ly + 19;
         }
     }
@@ -107,25 +107,25 @@ public partial class Game {
         double x = 16; double w = 280;
         Art.Panel(x, 16, w, 688, 18);
         G.TextC(x + w / 2, 58, "炸翻天", 0xFFF6D27A, 40, true);
-        G.TextC(x + w / 2, 96, this.AnteLabel() + " · " + Stake.Label(this.run.stake), 0xFFCDB58A, 16, false);
+        Fit.TextC(x + w / 2, 96, w - 24, this.AnteLabel() + " · " + Stake.Label(this.run.stake), 0xFFCDB58A, 16, 10, false);
         this.DrawMoneyRow(x + 14, 124, w - 28);
         // 牌型等级表
         double y = 186;
-        G.TextL(x + 22, y + 10, Lx.D("bar.combo", "牌型"), 0xFFCDB58A, 14, true);
-        G.TextR(x + w - 22, y + 10, Lx.D("bar.levelHead", "等级  筹 × 倍"), 0xFFCDB58A, 13, false);
+        Fit.TextL(x + 22, y + 10, 100, Lx.D("bar.combo", "牌型"), 0xFFCDB58A, 14, 9, true);
+        Fit.TextR(x + w - 22, y + 10, 130, Lx.D("bar.levelHead", "等级  筹 × 倍"), 0xFFCDB58A, 13, 8, false);
         y = y + 26;
         for (int t = 1; t < Combo.TypeCount; t = t + 1) {
             int lv = this.run.levels[t];
             int ch = Combo.BaseChips(t) + Combo.StepChips(t) * (lv - 1);
             int mu = Combo.BaseMult(t) + Combo.StepMult(t) * (lv - 1);
             if (t % 2 == 1) { G.RRect(x + 14, y - 2, w - 28, 26, 6, 0x28000000); }
-            G.TextL(x + 22, y + 11, Combo.Name(t), lv > 1 ? 0xFFFFE08A : 0xFFF0E4CC, 15, lv > 1);
-            G.TextL(x + 130, y + 11, "Lv." + Convert.ToString(lv), 0xFFB09870, 13, false);
+            Fit.TextL(x + 22, y + 11, 128, Combo.Name(t), lv > 1 ? 0xFFFFE08A : 0xFFF0E4CC, 15, 9, lv > 1);
+            G.TextL(x + 154, y + 11, "Lv." + Convert.ToString(lv), 0xFFB09870, 12, false);
             G.TextR(x + w - 22, y + 11, Convert.ToString(ch) + " × " + Convert.ToString(mu), 0xFFF0E4CC, 14, false);
             y = y + 27;
         }
         y = y + 8;
-        G.TextC(x + w / 2, y + 10, Deck.Name(this.run.deckId) + (this.run.daily ? Lx.D("bar.daily", "（每日）") : "") + " · " + Lx.F("menu.seed", "种子 {0}", Lx.I(this.run.seed)), 0x90CDB58A, 13, false);
+        Fit.TextC(x + w / 2, y + 10, w - 24, Deck.Name(this.run.deckId) + (this.run.daily ? Lx.D("bar.daily", "（每日）") : "") + " · " + Lx.F("menu.seed", "种子 {0}", Lx.I(this.run.seed)), 0x90CDB58A, 13, 8, false);
         if (this.Btn(x + 40, y + 34, w - 80, 38, Lx.F("bar.viewDeck", "查看牌组（{0}）", Lx.I(this.run.deck.Count)), 0xFF5B4630, true, 15)) { this.showDeck = true; }
         this.DrawRelics(this.state == SShop);
         this.DrawConsumablesShop();
@@ -166,23 +166,22 @@ public partial class Game {
             G.RGrad(x, y + rise, w, h, 18, cur ? 0xFF4A1A1C : 0xFF2E1012, cur ? 0xFF2A0C0E : 0xFF1C0809);
             G.RStroke(x, y + rise, w, h, 18, cur ? 0xFFE2B85C : 0xFF5A3A20, cur ? 2.5 : 1.5);
             string name = this.run.LandlordNameFor(b);
-            Art.Landlord(x + w / 2, y + rise + 76, 44, b, name);
-            G.TextC(x + w / 2, y + rise + 150, name, 0xFFFFF1CF, 26, true);
-            string sub = Game.BlindName(b);
-            G.TextC(x + w / 2, y + rise + 180, sub, 0xFFCDB58A, 15, false);
+            Art.Landlord(x + w / 2, y + rise + 76, 44, b, this.run.LandlordGlyph(b));
+            Fit.TextC(x + w / 2, y + rise + 150, w - 24, name, 0xFFFFF1CF, 26, 14, true);
+            Fit.TextC(x + w / 2, y + rise + 180, w - 24, Game.BlindName(b), 0xFFCDB58A, 15, 10, false);
             Art.Inset(x + 20, y + rise + 202, w - 40, 64, 10, 0x50000000);
             G.TextC(x + w / 2, y + rise + 220, Lx.D("hud.target", "目标分"), 0xFFCDB58A, 13, false);
             G.TextC(x + w / 2, y + rise + 246, Fmt.Num(this.run.TargetFor(this.run.ante, b)), 0xFFFF7A5C, 26, true);
             int reward = this.run.RewardFor(b);
             Art.Coin(x + w / 2 - 30, y + rise + 290, 10);
-            G.TextL(x + w / 2 - 14, y + rise + 291, Lx.F("blind.reward", "奖励 {0}", Lx.I(reward)), 0xFFFFD34D, 16, true);
+            Fit.TextL(x + w / 2 - 14, y + rise + 291, w / 2 - 6, Lx.F("blind.reward", "奖励 {0}", Lx.I(reward)), 0xFFFFD34D, 16, 10, true);
             if (b == 2) {
                 Art.Inset(x + 20, y + rise + 306, w - 40, boss2 >= 0 ? 44 : 36, 8, 0x60C62F2B);
                 if (boss2 >= 0) {
-                    G.TextC(x + w / 2, y + rise + 318, BossRule.Desc(boss), 0xFFFFC2B0, 13, true);
-                    G.TextC(x + w / 2, y + rise + 337, BossRule.Desc(boss2), 0xFFFFC2B0, 13, true);
+                    Fit.TextC(x + w / 2, y + rise + 318, w - 48, BossRule.Desc(boss), 0xFFFFC2B0, 13, 8, true);
+                    Fit.TextC(x + w / 2, y + rise + 337, w - 48, BossRule.Desc(boss2), 0xFFFFC2B0, 13, 8, true);
                 } else {
-                    G.TextC(x + w / 2, y + rise + 324, Lx.F("boss.rule", "规矩：{0}", BossRule.Desc(boss)), 0xFFFFC2B0, 14, true);
+                    Fit.TextC(x + w / 2, y + rise + 324, w - 48, Lx.F("boss.rule", "规矩：{0}", BossRule.Desc(boss)), 0xFFFFC2B0, 14, 8, true);
                 }
             }
             if (done) {
@@ -203,11 +202,11 @@ public partial class Game {
         double x = HandCX - w / 2; double y = 190 + (1 - t) * 80;
         G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, G.A(0x90000000, Math.Min(1, this.stateTime * 3)));
         Art.Panel(x, y, w, h, 20);
-        G.TextC(HandCX, y + 46, Lx.D("cash.title", "过 关！"), 0xFFF6D27A, 40, true);
-        G.TextC(HandCX, y + 86, Lx.F("cash.score", "本关 {0} / {1}", Fmt.Num(this.round.score), Fmt.Num(this.round.target)), 0xFFCDB58A, 15, false);
+        Fit.TextC(HandCX, y + 46, w - 30, Lx.D("cash.title", "过 关！"), 0xFFF6D27A, 40, 20, true);
+        Fit.TextC(HandCX, y + 86, w - 30, Lx.F("cash.score", "本关 {0} / {1}", Fmt.Num(this.round.score), Fmt.Num(this.round.target)), 0xFFCDB58A, 15, 9, false);
         double ly = y + 116;
         CashInfo c = this.cash;
-        if (c.saved) { G.TextC(HandCX, y + 104, Lx.F("cash.saved", "{0}救了你一命", Relic.Name(75)), 0xFFFFC2B0, 14, true); ly = ly + 10; }
+        if (c.saved) { Fit.TextC(HandCX, y + 104, w - 30, Lx.F("cash.saved", "{0}救了你一命", Relic.Name(75)), 0xFFFFC2B0, 14, 9, true); ly = ly + 10; }
         this.CashLine(x, w, ly, Lx.D("cash.reward", "过关奖励"), c.reward, 0.15); ly = ly + 34;
         this.CashLine(x, w, ly, Lx.F("cash.plays", "剩余出牌 ×{0}", Lx.I(this.round.playsLeft)), c.plays, 0.3); ly = ly + 34;
         this.CashLine(x, w, ly, Lx.D("cash.interest", "利息"), c.interest, 0.45); ly = ly + 34;
@@ -223,7 +222,7 @@ public partial class Game {
     void CashLine(double x, double w, double y, string label, int v, double at) {
         if (this.stateTime < at) { return; }
         double a = Math.Min(1, (this.stateTime - at) * 5);
-        G.TextL(x + 40, y, label, G.A(0xFFF0E4CC, a), 17, false);
+        Fit.TextL(x + 40, y, w - 140, label, G.A(0xFFF0E4CC, a), 17, 11, false);
         Art.Coin(x + w - 80, y, 9);
         G.TextL(x + w - 64, y, "+" + Convert.ToString(v), G.A(0xFFFFD34D, a), 19, true);
     }
@@ -231,8 +230,8 @@ public partial class Game {
     // ---------------- 商店 ----------------
     void DrawShop() {
         double y0 = 140;
-        G.TextC(HandCX, y0 + 24, Lx.D("shop.title", "集 市"), 0xFFF6D27A, 34, true);
-        G.TextC(HandCX, y0 + 58, Lx.F("shop.next", "下一关：{0}  ·  目标 {1}", this.run.LandlordName(), Fmt.Num(this.run.Target())), 0xFFCDB58A, 15, false);
+        Fit.TextC(HandCX, y0 + 24, 860, Lx.D("shop.title", "集 市"), 0xFFF6D27A, 34, 18, true);
+        Fit.TextC(HandCX, y0 + 58, 860, Lx.F("shop.next", "下一关：{0}  ·  目标 {1}", this.run.LandlordName(), Fmt.Num(this.run.Target())), 0xFFCDB58A, 15, 9, false);
         for (int i = 0; i < 3; i = i + 1) {
             double w = 200; double h = 262;
             double x = HandCX - 1.5 * w - 40 + i * (w + 40);
@@ -267,10 +266,10 @@ public partial class Game {
             return;
         }
         Art.RelicIcon(id, x + w / 2 - 40, y + 18 - lift, 80, hov * 0.5, 0);
-        G.TextC(x + w / 2, y + 120 - lift, Relic.Name(id), 0xFFFFF1CF, 20, true);
+        Fit.TextC(x + w / 2, y + 120 - lift, w - 20, Relic.Name(id), 0xFFFFF1CF, 20, 12, true);
         int rar = Relic.Rarity(id);
         G.TextC(x + w / 2, y + 144 - lift, Art.RarityName(rar) + (this.profile.data.seen[id] ? "" : " · " + Lx.D("shop.new", "新")), rar == 2 ? 0xFFE7B649 : (rar == 1 ? 0xFF8FA8FF : 0xFFB09870), 13, false);
-        G.TextWrap(x + 16, y + 160 - lift, w - 32, Relic.Desc(id), 0xFFF0E4CC, 14, 19);
+        Fit.Para(x + 16, y + 154 - lift, w - 32, h - 154 - 58, Relic.Desc(id), 0xFFF0E4CC, 14, 9);
         int price = this.run.RelicPrice(id);
         bool full = this.run.relics.Count >= this.run.MaxRelics();
         string label = full ? Lx.D("shop.full", "法宝已满") : Lx.F("shop.buy", "¥{0} 购买", Lx.I(price));
@@ -303,8 +302,8 @@ public partial class Game {
         G.RStroke(x, y, w, h, 14, 0xFF6B4A22, 1.5);
         if (sold) { G.TextC(x + w / 2, y + h / 2, Lx.D("shop.sold", "已售"), 0x80CDB58A, 22, true); return; }
         Art.ConsumableIcon(id, x + 14, y + 12, 62, 84, 0);
-        G.TextL(x + 90, y + 24, Consumable.Name(id), 0xFFFFF1CF, 17, true);
-        G.TextWrap(x + 90, y + 40, w - 100, Consumable.Desc(id), 0xFFE0D2B6, 13, 17);
+        Fit.TextL(x + 90, y + 24, w - 100, Consumable.Name(id), 0xFFFFF1CF, 17, 11, true);
+        Fit.Para(x + 90, y + 38, w - 100, h - 38 - 40, Consumable.Desc(id), 0xFFE0D2B6, 13, 9);
         int price = this.run.ItemPrice(id);
         if (this.Btn(x + w - 92, y + h - 38, 80, 28, "¥" + Convert.ToString(price), 0xFFB8892A, this.shop.CanBuyItem(this.run, i), 15)) { this.BuyItem(i); }
     }
@@ -317,14 +316,14 @@ public partial class Game {
         double x = HandCX - w / 2; double y = 160 + (1 - t) * 60;
         Art.Panel(x, y, w, h, 22);
         if (won) {
-            G.TextC(HandCX, y + 64, Lx.D("over.win", "炸 翻 天 ！"), 0xFFF6D27A, 52, true);
-            G.TextC(HandCX, y + 108, Lx.F("over.winSub", "八底地主尽数管上 · {0} · {1}", Deck.Name(this.run.deckId), Stake.Label(this.run.stake)), 0xFFE8D2A4, 17, false);
+            Fit.TextC(HandCX, y + 64, w - 30, Lx.D("over.win", "炸 翻 天 ！"), 0xFFF6D27A, 52, 22, true);
+            Fit.TextC(HandCX, y + 108, w - 30, Lx.F("over.winSub", "八底地主尽数管上 · {0} · {1}", Deck.Name(this.run.deckId), Stake.Label(this.run.stake)), 0xFFE8D2A4, 17, 10, false);
         } else if (this.run.endless) {
-            G.TextC(HandCX, y + 64, Lx.D("over.endless", "无尽止步"), 0xFFFF7A5C, 48, true);
-            G.TextC(HandCX, y + 108, Lx.F("over.endlessSub", "无尽模式打到第 {0} 底 · {1}", Lx.I(this.run.ante), this.run.LandlordName()), 0xFFE8D2A4, 18, false);
+            Fit.TextC(HandCX, y + 64, w - 30, Lx.D("over.endless", "无尽止步"), 0xFFFF7A5C, 48, 22, true);
+            Fit.TextC(HandCX, y + 108, w - 30, Lx.F("over.endlessSub", "无尽模式打到第 {0} 底 · {1}", Lx.I(this.run.ante), this.run.LandlordName()), 0xFFE8D2A4, 18, 10, false);
         } else {
-            G.TextC(HandCX, y + 64, Lx.D("over.lose", "地主赢了"), 0xFFFF7A5C, 48, true);
-            G.TextC(HandCX, y + 108, Lx.F("over.loseSub", "倒在第 {0} 底 · {1}", Lx.I(this.run.ante), this.run.LandlordName()), 0xFFE8D2A4, 18, false);
+            Fit.TextC(HandCX, y + 64, w - 30, Lx.D("over.lose", "地主赢了"), 0xFFFF7A5C, 48, 22, true);
+            Fit.TextC(HandCX, y + 108, w - 30, Lx.F("over.loseSub", "倒在第 {0} 底 · {1}", Lx.I(this.run.ante), this.run.LandlordName()), 0xFFE8D2A4, 18, 10, false);
         }
         double ly = y + 156;
         this.StatLine(x, w, ly, Lx.D("over.bestHand", "最高单手"), Fmt.Num(this.run.bestHand)); ly = ly + 36;
@@ -345,7 +344,7 @@ public partial class Game {
         }
     }
     void StatLine(double x, double w, double y, string k, string v) {
-        G.TextL(x + 60, y, k, 0xFFCDB58A, 17, false);
+        Fit.TextL(x + 60, y, w - 240, k, 0xFFCDB58A, 17, 11, false);
         G.TextR(x + w - 60, y, v, 0xFFFFF1CF, 19, true);
         G.Line(x + 60, y + 16, x + w - 60, y + 16, 0x30E2B85C, 1);
     }

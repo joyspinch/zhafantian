@@ -8,7 +8,8 @@ namespace Zft;
 //   单行：放不下先缩字号到 minSize，再不行截断加「…」。
 //   段落：TextFit.Fit 按宽换行（西文按词、中日按字、避头尾）→ 缩字号 → 截断。
 public class Fit {
-    public static int truncations;   // 本次运行发生截断的次数（伪本地化巡演时看）
+    public static List<string> truncated = new List<string>();   // 本次运行被截断过的文字（去重；巡演报告用）
+    static void Note(string s) { if (Fit.truncated.Count < 500 && Fit.truncated.IndexOf(s) < 0) { Fit.truncated.Add(s); } }
 
     // 单行适配后的字号；s 被截断时经 outText 返回
     public static double One(string s, double maxW, double size, double minSize, out string outText) {
@@ -21,7 +22,7 @@ public class Fit {
         if (G.Measure(s, sz) <= maxW) { return sz; }
         FitResult r = TextFit.FitEx(s, maxW, sz * TextFit.lineSpacing, sz, sz, G.Measure, true);
         outText = r.lines.Count > 0 ? r.lines[0] : TextFit.ellipsisMark;
-        Fit.truncations = Fit.truncations + 1;
+        Fit.Note(s);
         return sz;
     }
     public static void TextC(double cx, double cy, double maxW, string s, int col, double size, double minSize, bool bold) {
@@ -37,7 +38,7 @@ public class Fit {
     public static double Para(double x, double y, double w, double h, string s, int col, double size, double minSize) {
         if (s == null || s == "") { return 0; }
         FitResult r = TextFit.Fit(s, w, h, size, minSize, G.Measure);
-        if (r.truncated) { Fit.truncations = Fit.truncations + 1; }
+        if (r.truncated) { Fit.Note(s); }
         for (int i = 0; i < r.lines.Count; i = i + 1) { G.Text(x, y + i * r.lineHeight, r.lines[i], col, r.size, false); }
         return r.lines.Count * r.lineHeight;
     }
@@ -45,7 +46,7 @@ public class Fit {
     public static double ParaC(double cx, double y, double w, double h, string s, int col, double size, double minSize, bool bold) {
         if (s == null || s == "") { return 0; }
         FitResult r = TextFit.Fit(s, w, h, size, minSize, G.Measure);
-        if (r.truncated) { Fit.truncations = Fit.truncations + 1; }
+        if (r.truncated) { Fit.Note(s); }
         for (int i = 0; i < r.lines.Count; i = i + 1) {
             double lw = G.Measure(r.lines[i], r.size);
             G.Text(cx - lw / 2, y + i * r.lineHeight, r.lines[i], col, r.size, bold);

@@ -74,8 +74,8 @@ public partial class Game {
         double w = 380; double h = this.state == SMenu ? 300 : 360;
         double x = 640 - w / 2; double y = 360 - h / 2;
         Art.Panel(x, y, w, h, 18);
-        G.TextC(640, y + 44, Tr.T("pause.title"), 0xFFF6D27A, 34, true);
-        if (this.pausedByOverlay) { G.TextC(640, y + 78, Tr.T("pause.overlay"), 0xFFCDB58A, 13, false); }
+        Fit.TextC(640, y + 44, w - 30, Tr.T("pause.title"), 0xFFF6D27A, 34, 18, true);
+        if (this.pausedByOverlay) { Fit.TextC(640, y + 78, w - 30, Tr.T("pause.overlay"), 0xFFCDB58A, 13, 9, false); }
         double by = y + 100;
         if (this.Btn(x + 50, by, w - 100, 44, Tr.T("pause.resume"), 0xFFD0452B, true, 18)) { this.Escape(); return; }
         by = by + 54;
@@ -95,10 +95,10 @@ public partial class Game {
 
     // 一行「标签 ◀ 值 ▶」，返回 -1 / 0 / +1
     int Stepper(double x, double y, string label, string value, bool enabled) {
-        G.TextL(x, y + 16, label, 0xFFE8D2A4, 16, false);
+        Fit.TextL(x, y + 16, 144, label, 0xFFE8D2A4, 16, 10, false);
         int r = 0;
         if (this.Btn(x + 150, y, 36, 32, "◀", 0xFF5B4630, enabled, 14)) { r = -1; }
-        G.TextC(x + 150 + 36 + 105, y + 16, value, enabled ? 0xFFFFF1CF : 0x80CDB58A, 15, true);
+        Fit.TextC(x + 150 + 36 + 105, y + 16, 200, value, enabled ? 0xFFFFF1CF : 0x80CDB58A, 15, 9, true);
         if (this.Btn(x + 150 + 36 + 210, y, 36, 32, "▶", 0xFF5B4630, enabled, 14)) { r = 1; }
         return r;
     }
@@ -113,7 +113,7 @@ public partial class Game {
         this.Dim();
         double px = 110; double py = 40; double pw = 1060; double ph = 640;
         Art.Panel(px, py, pw, ph, 18);
-        G.TextC(640, py + 34, Tr.T("set.title"), 0xFFF6D27A, 30, true);
+        Fit.TextC(640, py + 34, pw - 60, Tr.T("set.title"), 0xFFF6D27A, 30, 16, true);
         double x = px + 40; double y = py + 74;
 
         // ---- 显示 ----
@@ -171,8 +171,8 @@ public partial class Game {
             string act = Plat.Actions[i];
             bool listening = Plat.rebind.Listening() && Plat.rebind.action == act;
             if (i % 2 == 0) { G.RRect(kx - 8, ky - 4, 470, 40, 6, 0x22000000); }
-            G.TextL(kx, ky + 16, Tr.T("act." + act), 0xFFE8D2A4, 16, false);
-            G.TextC(kx + 260, ky + 16, listening ? "…" : Plat.KeyLabel(act), listening ? 0xFFFFD34D : 0xFFFFF1CF, 15, true);
+            Fit.TextL(kx, ky + 16, 180, Tr.T("act." + act), 0xFFE8D2A4, 16, 10, false);
+            Fit.TextC(kx + 270, ky + 16, 160, listening ? "…" : Plat.KeyLabel(act), listening ? 0xFFFFD34D : 0xFFFFF1CF, 15, 9, true);
             if (this.Btn(kx + 360, ky, 96, 32, Tr.T("set.rebind"), listening ? 0xFFB8892A : 0xFF2F5C9E, !Plat.rebind.Listening() || listening, 14)) {
                 if (listening) { Plat.rebind.Cancel(); } else { Plat.rebind.Begin(act, 0); this.setMsg = Tr.T("set.press"); this.setMsgT = 30; }
             }
@@ -182,7 +182,7 @@ public partial class Game {
         int dc = this.Stepper(kx, ky, Tr.T("set.confirmBtn"), Tr.T("set.confirm." + (Plat.ConfirmEast() ? "1" : "0")), true);
         if (dc != 0) { Plat.SetConfirmEast(!Plat.ConfirmEast()); }
         ky = ky + 50;
-        if (this.setMsg != null && this.setMsgT > 0) { G.TextC(kx + 230, ky + 6, this.setMsg, 0xFFFFD34D, 15, true); }
+        if (this.setMsg != null && this.setMsgT > 0) { Fit.TextC(kx + 230, ky + 6, 460, this.setMsg, 0xFFFFD34D, 15, 10, true); }
 
         // ---- 底部 ----
         if (this.Btn(px + 40, py + ph - 64, 200, 44, Tr.T("set.defaults"), 0xFF5B4630, true, 16)) {

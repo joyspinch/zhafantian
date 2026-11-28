@@ -218,6 +218,12 @@ public class RunState {
         return blind == 0 ? 3 : (blind == 1 ? 4 : 5);
     }
     public string LandlordName() { return this.LandlordNameFor(this.blind); }
+    // 头像徽章上的字（美术，各语言不换）
+    public string LandlordGlyph(int blind) {
+        if (blind == 0) { return "王"; }
+        if (blind == 1) { return "钱"; }
+        return Platform.TextFit.Chars(BossRule.ZhTitle(this.BossOf(this.ante)))[0];
+    }
     public string LandlordNameFor(int blind) {
         if (blind == 0) { return Lx.D("landlord.small", "王掌柜"); }
         if (blind == 1) { return Lx.D("landlord.big", "钱员外"); }

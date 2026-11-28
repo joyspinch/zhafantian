@@ -15,3 +15,5 @@ mkdir -p build
 LEGACY="$HOME/.zhafantian/profile.txt"
 [ -f "$LEGACY" ] || LEGACY="$LEGACY.migrated"   # 已迁移过的旧档也能拿来比对
 if [ -f "$LEGACY" ]; then ./build/save "$LEGACY"; else ./build/save; fi
+# 语言包：缺键 / 多余键 / 占位符 / 空译文 / 残留汉字（超长只警告）
+python3 -I "$COMMON/platform/tools/loc.py" check lang --langs all --quiet

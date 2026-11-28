@@ -54,7 +54,7 @@ public class BossRule {
     public const int Count = 20;
     public static string Title(int id) { return Lx.D(Lx.Id("boss", id, "name"), BossRule.ZhTitle(id)); }
     public static string Desc(int id) { return Lx.D(Lx.Id("boss", id, "desc"), BossRule.ZhDesc(id)); }
-    static string ZhTitle(int id) {
+    public static string ZhTitle(int id) {
         string[] t = new string[] { "铁公鸡", "独眼龙", "笑面虎", "穷秀才", "钉子户", "守财奴", "闷葫芦", "霸王",
             "瘸腿李", "哑炮", "吝啬鬼", "大胃王", "笑里刀", "断头台", "铁算盘", "墙头草", "老学究", "拖油瓶", "封印师", "独断爷" };
         return t[id];

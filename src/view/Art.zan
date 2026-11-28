@@ -193,7 +193,7 @@ public class Art {
             G.Rect(x + 6, y, 4, h, 0xFF0D1C38);
             G.RRect(x + 16, y + 10, w - 24, h - 20, 3, 0xFFF1E6C8);
             G.TextC(x + 8 + w / 2, y + h * 0.36, "秘", 0xFF14294D, w * 0.3, true);
-            G.TextC(x + 8 + w / 2, y + h * 0.66, Txt.First(Combo.Name(id - 100)), 0xFFC62F2B, w * 0.3, true);
+            G.TextC(x + 8 + w / 2, y + h * 0.66, Txt.First(Combo.ZhName(id - 100)), 0xFFC62F2B, w * 0.3, true);   // 图标字是美术，各语言不换
         } else {
             G.RGrad(x, y, w, h, 4, 0xFFF4D86A, 0xFFDDAF3A);
             G.RStroke(x + 4, y + 4, w - 8, h - 8, 2, 0xFFC62F2B, 1.5);
@@ -216,8 +216,10 @@ public class Art {
         G.RGrad(x, py, w, h, 12, hover && enabled ? G.Lerp(top, 0xFFFFFFFF, 0.12) : top, bot);
         G.RStroke(x + 2, py + 2, w - 4, h - 4, 10, 0x40FFFFFF, 1);
         int tc = enabled ? 0xFFFFF4DC : 0xFFA89A90;
-        G.TextC(x + w / 2 + 1, py + h / 2 + 2, label, 0x60000000, fontSize, true);
-        G.TextC(x + w / 2, py + h / 2, label, tc, fontSize, true);
+        // 外文按钮字常比中文长：先缩字号，再截断
+        string lab; double fs = Fit.One(label, w - 14, fontSize, Math.Min(fontSize, 10), out lab);
+        G.TextC(x + w / 2 + 1, py + h / 2 + 2, lab, 0x60000000, fs, true);
+        G.TextC(x + w / 2, py + h / 2, lab, tc, fs, true);
     }
 
     // ---- 印章（管上）----
@@ -226,21 +228,22 @@ public class Art {
         G.RRect(cx - size / 2, cy - size / 2, size, size, size * 0.08, red);
         G.RStroke(cx - size / 2 + size * 0.07, cy - size / 2 + size * 0.07, size * 0.86, size * 0.86, size * 0.05, G.A(0xFFFFE9D6, alpha), size * 0.035);
         List<string> ch = Txt.Chars(text);
-        if (ch.Count == 2) {
+        bool cjk = ch.Count == 2 && Platform.TextFit.IsCjk(Platform.TextFit.CodePoint(ch[0])) && Platform.TextFit.IsCjk(Platform.TextFit.CodePoint(ch[1]));
+        if (cjk) {
             G.TextC(cx, cy - size * 0.2, ch[0], G.A(0xFFFFEFE0, alpha), size * 0.36, true);
             G.TextC(cx, cy + size * 0.2, ch[1], G.A(0xFFFFEFE0, alpha), size * 0.36, true);
         } else {
-            G.TextC(cx, cy, text, G.A(0xFFFFEFE0, alpha), size * 0.3, true);
+            Fit.TextC(cx, cy, size * 0.78, text, G.A(0xFFFFEFE0, alpha), size * 0.3, size * 0.12, true);
         }
     }
 
     // 地主头像：铜钱形徽章
-    public static void Landlord(double cx, double cy, double r, int blind, string name) {
+    public static void Landlord(double cx, double cy, double r, int blind, string glyph) {
         int top = blind == 2 ? 0xFF9E2323 : (blind == 1 ? 0xFF8A6A2A : 0xFF4E6A3A);
         G.Shadow(cx - r, cy - r + 3, r * 2, r * 2, r, 10, 0x90000000);
         G.Circle(cx, cy, r, G.Lerp(top, 0xFF000000, 0.3));
         G.Circle(cx, cy - 1.5, r - 2, top);
         G.Ring(cx, cy - 1.5, r - 6, 0x80FFE6A8, 1.5);
-        G.TextC(cx, cy - 1, Txt.First(name), 0xFFFFF1CF, r * 0.95, true);
+        G.TextC(cx, cy - 1, glyph, 0xFFFFF1CF, r * 0.95, true);
     }
 }

@@ -106,8 +106,15 @@ public class Plat {
     public static string KeyLabel(string action) {
         List<int> k = Plat.settings.Keys(action);
         string r = "";
-        for (int i = 0; i < k.Count; i = i + 1) { r = r + (i > 0 ? " / " : "") + KeyNames.Display(k[i]); }
+        for (int i = 0; i < k.Count; i = i + 1) { r = r + (i > 0 ? " / " : "") + Plat.KeyName(k[i]); }
         return r == "" ? "—" : r;
+    }
+
+    // 字母、数字、F 键、符号各语言都一样，不查语言包；Space / Enter / 方向键等查 key.<ID>
+    public static string KeyName(int code) {
+        string id = KeyNames.Id(code);
+        string named = ",Backspace,Tab,Enter,Shift,Ctrl,Alt,CapsLock,Escape,Space,PageUp,PageDown,End,Home,Left,Up,Right,Down,Insert,Delete,";
+        return named.Contains("," + id + ",") ? KeyNames.Display(code) : id;
     }
 
     public static bool ConfirmEast() { return Pads.swapConfirm; }
@@ -166,7 +173,13 @@ public class Plat {
     public static void Shutdown() {
         // 本次运行遇到的缺键：ZFT_LOC_REPORT=路径（巡演用）；正常运行写到日志目录
         string lr = Environment.GetEnvironmentVariable("ZFT_LOC_REPORT");
-        if (lr != null && lr != "") { Loc.WriteMissingReport(lr); }
+        if (lr != null && lr != "") {
+            if (!Loc.WriteMissingReport(lr)) { File.WriteAllText(lr, "{}\n"); }
+            string tr = "";
+            for (int i = 0; i < Fit.truncated.Count; i = i + 1) { tr = tr + Fit.truncated[i] + "\n"; }
+            File.WriteAllText(lr + ".truncated.txt", tr);
+            Console.WriteLine("[loc] lang=" + Loc.Language() + " missing=" + Convert.ToString(Loc.Missing().Count) + " truncated=" + Convert.ToString(Fit.truncated.Count));
+        }
         else if (!Plat.automation) { Loc.WriteMissingReport(Path.Combine(AppPaths.Logs(), "loc-missing.json")); }
         if (Plat.settings != null) { Plat.settings.Save(); }
         Steam.Shutdown();

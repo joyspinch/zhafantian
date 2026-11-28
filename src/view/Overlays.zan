@@ -11,7 +11,7 @@ public partial class Game {
         double x = HandCX - w / 2; double y = 180;
         Art.Panel(x, y, w, h, 20);
         int pileN = this.round != null ? this.round.pile.Count : this.run.deck.Count;
-        G.TextC(HandCX, y + 36, Lx.F("deckview.title", "牌组 {0} 张 · 牌堆剩余 {1} 张", Lx.I(this.run.deck.Count), Lx.I(pileN)), 0xFFF6D27A, 22, true);
+        Fit.TextC(HandCX, y + 36, w - 30, Lx.F("deckview.title", "牌组 {0} 张 · 牌堆剩余 {1} 张", Lx.I(this.run.deck.Count), Lx.I(pileN)), 0xFFF6D27A, 22, 12, true);
         double cw = 56; double ch = 58;
         double gx = x + 70; double gy = y + 92;
         for (int r = 0; r < 13; r = r + 1) {
@@ -47,16 +47,16 @@ public partial class Game {
                 }
             }
         }
-        G.TextC(HandCX, y + h - 32, Lx.D("deckview.legend", "灰色 = 已不在牌堆　蓝点 = 复刻过　金框/红点/绿点/菱形 = 金边/朱砂/翡翠/福字"), 0xA0CDB58A, 13, false);
+        Fit.TextC(HandCX, y + h - 32, w - 30, Lx.D("deckview.legend", "灰色 = 已不在牌堆　蓝点 = 复刻过　金框/红点/绿点/菱形 = 金边/朱砂/翡翠/福字"), 0xA0CDB58A, 13, 8, false);
         if (this.overlayClick) { this.overlayClick = false; this.showDeck = false; }
     }
 
     void DrawRulesOverlay() {
         G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, 0xD0000000);
-        double w = 820; double h = 560;
-        double x = 640 - w / 2; double y = 80;
+        double w = Tr.Cjk() ? 820 : 960; double h = 580;
+        double x = 640 - w / 2; double y = 70;
         Art.Panel(x, y, w, h, 20);
-        G.TextC(640, y + 40, Lx.D("rules.title", "怎 么 玩"), 0xFFF6D27A, 30, true);
+        Fit.TextC(640, y + 40, w - 40, Lx.D("rules.title", "怎 么 玩"), 0xFFF6D27A, 30, 16, true);
         string[] lines = new string[] {
             Lx.D("rules.1", "1. 每关要在出牌次数用完前，把得分攒到目标分。"),
             Lx.D("rules.2", "2. 选牌后按斗地主牌型出牌：单张、对子、三带、顺子、连对、飞机、炸弹、王炸……"),
@@ -67,12 +67,18 @@ public partial class Game {
             Lx.D("rules.7", "7. 每底三关：小地主、大地主、Boss 地主。Boss 各有一条刁钻规矩。"),
             Lx.D("rules.8", "8. 打穿 8 底即「炸翻天」，可继续无尽。通关后解锁更高「加倍」难度；成就解锁新法宝与牌组。")
         };
-        // 每条规则自动换行、放不下就缩字号（外文比中文长得多）
-        double ly = y + 76;
-        double room = (h - 76 - 84) / lines.Length;
+        // 所有规则用同一字号：从 17 往下试，直到按词换行后总高度放得下（外文比中文长得多）
+        double avail = h - 76 - 92;
+        double sz = 17;
+        while (sz > 10) {
+            double tot = 0;
+            for (int i = 0; i < lines.Length; i = i + 1) { tot = tot + G.WrapCount(lines[i], w - 100, sz) * sz * 1.3 + sz * 0.6; }
+            if (tot <= avail) { break; }
+            sz = sz - 0.5;
+        }
+        double ly = y + 80;
         for (int i = 0; i < lines.Length; i = i + 1) {
-            Fit.Para(x + 50, ly, w - 100, room - 4, lines[i], 0xFFF0E4CC, 17, 11);
-            ly = ly + room;
+            ly = G.TextWrap(x + 50, ly, w - 100, lines[i], 0xFFF0E4CC, sz, sz * 1.3) + sz * 0.6;
         }
         Fit.TextC(640, y + h - 70, w - 40, Lx.F("rules.controls", "操作：左键选牌 · 右键取消选择 · {0} 出牌 · {1} 换牌 · {2} 静音 · Esc 返回", Plat.KeyLabel("play"), Plat.KeyLabel("discard"), Plat.KeyLabel("mute")), 0xFFCDB58A, 15, 10, false);
         G.TextC(640, y + h - 38, Lx.D("ui.clickClose", "点击任意处关闭"), 0x90CDB58A, 13, false);
@@ -103,8 +109,8 @@ public partial class Game {
         double w = 1000; double h = 600;
         double x = 640 - w / 2; double y = 60;
         Art.Panel(x, y, w, h, 20);
-        G.TextC(640, y + 36, Lx.D("coll.title", "法 宝 图 鉴"), 0xFFF6D27A, 28, true);
-        G.TextC(640, y + 66, Lx.Fn5("coll.stats", "已解锁 {0} / {1}  ·  用过 {2} 种  ·  牌组 {3} / {4} 已通关", Lx.I(m.UnlockedRelicCount()), Lx.I(Relic.Count), Lx.I(m.SeenCount()), Lx.I(m.DecksWon()), Lx.I(Deck.Count)), 0xFFCDB58A, 14, false);
+        Fit.TextC(640, y + 36, w - 40, Lx.D("coll.title", "法 宝 图 鉴"), 0xFFF6D27A, 28, 16, true);
+        Fit.TextC(640, y + 66, 1000, Lx.Fn5("coll.stats", "已解锁 {0} / {1}  ·  用过 {2} 种  ·  牌组 {3} / {4} 已通关", Lx.I(m.UnlockedRelicCount()), Lx.I(Relic.Count), Lx.I(m.SeenCount()), Lx.I(m.DecksWon()), Lx.I(Deck.Count)), 0xFFCDB58A, 14, 9, false);
         double cell = 72; double icon = 60;
         double gx = 640 - 13 * cell / 2;
         double gy = y + 92;
@@ -125,7 +131,7 @@ public partial class Game {
                 if (hov) { this.Tip(cx + icon + 4, cy, Lx.D("coll.locked", "未解锁"), Lx.F("coll.unlockBy", "达成成就「{0}」：{1}", Achievement.Name(a), Achievement.Desc(a)), ""); }
             }
         }
-        G.TextC(640, y + h - 24, Lx.D("coll.legend", "暗色 = 还没用过　问号 = 未解锁（悬停看条件）　点击空白处关闭"), 0x90CDB58A, 13, false);
+        Fit.TextC(640, y + h - 24, 1000, Lx.D("coll.legend", "暗色 = 还没用过　问号 = 未解锁（悬停看条件）　点击空白处关闭"), 0x90CDB58A, 13, 8, false);
         if (this.overlayClick) { this.overlayClick = false; this.showCollection = false; }
         // 图鉴里的提示要画在遮罩之上
         if (this.tipTitle != null) { this.DrawTooltip(); this.tipTitle = null; }
@@ -138,7 +144,7 @@ public partial class Game {
         double w = 1080; double h = 640;
         double x = 640 - w / 2; double y = 40;
         Art.Panel(x, y, w, h, 20);
-        G.TextC(640, y + 34, Lx.F("ach.title", "成 就  {0} / {1}", Lx.I(m.AchCount()), Lx.I(Achievement.Count)), 0xFFF6D27A, 26, true);
+        Fit.TextC(640, y + 34, w - 40, Lx.F("ach.title", "成 就  {0} / {1}", Lx.I(m.AchCount()), Lx.I(Achievement.Count)), 0xFFF6D27A, 26, 14, true);
         int per = (Achievement.Count + 1) / 2;
         double rowH = 31;
         for (int i = 0; i < Achievement.Count; i = i + 1) {
@@ -150,13 +156,15 @@ public partial class Game {
             bool hov = this.Hit(rx, ry, rw, rowH - 3);
             G.RRect(rx, ry, rw, rowH - 3, 6, done ? 0x40E2B85C : (hov ? 0x30FFFFFF : 0x20000000));
             G.TextL(rx + 10, ry + 14, done ? "●" : "○", done ? 0xFFFFD34D : 0x80CDB58A, 14, true);
-            G.TextL(rx + 30, ry + 14, Achievement.Name(i), done ? 0xFFFFF1CF : 0xFFB0A090, 15, true);
-            G.TextL(rx + 150, ry + 14, Achievement.Desc(i), done ? 0xFFE0D2B6 : 0xFF908070, 13, false);
             string rw2 = Achievement.Reward(i);
-            if (rw2 != "") { G.TextR(rx + rw - 8, ry + 14, Lx.D("ach.unlockTag", "解锁"), 0xFF8FA8FF, 12, false); }
+            double tagW = rw2 != "" ? Math.Min(90, G.Measure(Lx.D("ach.unlockTag", "解锁"), 12)) + 12 : 0;
+            double nameW = Tr.Cjk() ? 116 : 170;
+            Fit.TextL(rx + 30, ry + 14, nameW - 6, Achievement.Name(i), done ? 0xFFFFF1CF : 0xFFB0A090, 15, 9, true);
+            Fit.TextL(rx + 30 + nameW, ry + 14, rw - 30 - nameW - tagW - 4, Achievement.Desc(i), done ? 0xFFE0D2B6 : 0xFF908070, 13, 8, false);
+            if (rw2 != "") { Fit.TextR(rx + rw - 8, ry + 14, 90, Lx.D("ach.unlockTag", "解锁"), 0xFF8FA8FF, 12, 8, false); }
             if (hov && rw2 != "") { this.Tip(rx + 120, ry + rowH, Achievement.Name(i), Lx.F("ach.unlocks", "解锁：{0}", rw2), done ? Lx.D("ach.done", "已达成") : ""); }
         }
-        G.TextC(640, y + h - 20, Lx.D("ui.clickBlankClose", "点击空白处关闭"), 0x90CDB58A, 13, false);
+        Fit.TextC(640, y + h - 20, 1000, Lx.D("ui.clickBlankClose", "点击空白处关闭"), 0x90CDB58A, 13, 8, false);
         if (this.overlayClick) { this.overlayClick = false; this.showAch = false; }
         if (this.tipTitle != null) { this.DrawTooltip(); this.tipTitle = null; }
     }
@@ -176,9 +184,9 @@ public partial class Game {
         G.RGrad(x, y, w, h, 12, G.A(0xFF4A1A1C, a), G.A(0xFF2A0C0E, a));
         G.RStroke(x, y, w, h, 12, G.A(0xFFE2B85C, a), 1.8);
         if (G.PushBox(x + 40, y + h / 2, 56, 56, 1, -10, a)) { Art.Seal(28, 28, 50, 1, Lx.D("seal.ach", "成就")); G.PopBox(); }
-        G.TextL(x + 78, y + 22, Lx.F("ach.popup", "成就达成 · {0}", Achievement.Name(id)), G.A(0xFFFFE08A, a), 17, true);
+        Fit.TextL(x + 78, y + 22, w - 90, Lx.F("ach.popup", "成就达成 · {0}", Achievement.Name(id)), G.A(0xFFFFE08A, a), 17, 10, true);
         string rw = Achievement.Reward(id);
-        G.TextL(x + 78, y + 46, Achievement.Desc(id), G.A(0xFFE0D2B6, a), 13, false);
+        Fit.TextL(x + 78, y + 46, w - 90, Achievement.Desc(id), G.A(0xFFE0D2B6, a), 13, 9, false);
         if (rw != "") { Fit.TextL(x + 78, y + 64, 240, Lx.F("ach.unlocks", "解锁：{0}", rw), G.A(0xFF8FA8FF, a), 12, 9, false); }
     }
 }

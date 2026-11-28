@@ -138,7 +138,7 @@ public partial class Game {
         // 地主
         int blind = this.run.blind;
         string name = this.run.LandlordName();
-        Art.Landlord(x + 50, 66, 32, blind, name);
+        Art.Landlord(x + 50, 66, 32, blind, this.run.LandlordGlyph(blind));
         Fit.TextL(x + 96, 52, w - 110, name, 0xFFFFF1CF, 24, 13, true);
         Fit.TextL(x + 96, 82, w - 110, Game.BlindName(blind) + " · " + Lx.F("ante.n", "第 {0} 底", Lx.I(this.run.ante)), 0xFFCDB58A, 15, 10, false);
         double y = 112;
@@ -212,15 +212,17 @@ public partial class Game {
         }
         string title = c.Valid() ? Combo.Name(c.type) : (this.round.SelectedCount() > 0 && this.state == SPlay ? Combo.Name(0) : Lx.D("hud.pick", "选牌出招"));
         int tc = c.Valid() ? 0xFFFFF1CF : 0xFF9A8A70;
-        G.TextL(x + 14, y + 22, title, tc, 22, true);
+        double tagRoom = beatTag != "" ? Math.Min(110, G.Measure(beatTag, 13) + 18) + 14 : 0;
+        string ttl; double tsz = Fit.One(title, w - 28 - 44 - tagRoom, 22, 12, out ttl);
+        G.TextL(x + 14, y + 22, ttl, tc, tsz, true);
         if (c.Valid()) {
-            G.TextL(x + 18 + G.Measure(title, 22), y + 24, "Lv." + Convert.ToString(this.run.levels[c.type]), 0xFFCDB58A, 13, false);
+            G.TextL(x + 18 + G.Measure(ttl, tsz), y + 24, "Lv." + Convert.ToString(this.run.levels[c.type]), 0xFFCDB58A, 13, false);
         }
         if (beatTag != "") {
-            double bw = 64;
+            double bw = Math.Min(110, G.Measure(beatTag, 13) + 18);
             double pulse = 0.75 + 0.25 * Math.Sin(this.time * 6);
             G.RRect(x + w - bw - 10, y + 10, bw, 24, 12, G.A(0xFFD3261E, pulse));
-            G.TextC(x + w - bw / 2 - 10, y + 22, beatTag, 0xFFFFF1CF, 13, true);
+            Fit.TextC(x + w - bw / 2 - 10, y + 22, bw - 8, beatTag, 0xFFFFF1CF, 13, 8, true);
         }
         double bw2 = (w - 28 - 26) / 2;
         double by = y + 46;

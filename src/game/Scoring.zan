@@ -71,8 +71,8 @@ public class Scoring {
         for (int i = 0; i < played.Count; i = i + 1) {
             Card c = played[i];
             if (c.IsJoker()) { hasJoker = true; } else if (c.IsRed()) { hasRed = true; } else { hasBlack = true; }
-            if (round.Has(1) && c.IsRed() && !c.IsJoker()) { Scoring.Add(res, 4, i, "不计", ColGrey, chips, mult); continue; }
-            if (round.Has(15) && !c.IsRed() && !c.IsJoker()) { Scoring.Add(res, 4, i, "不计", ColGrey, chips, mult); continue; }
+            if (round.Has(1) && c.IsRed() && !c.IsJoker()) { Scoring.Add(res, 4, i, Lx.D("fx.void", "不计"), ColGrey, chips, mult); continue; }
+            if (round.Has(15) && !c.IsRed() && !c.IsJoker()) { Scoring.Add(res, 4, i, Lx.D("fx.void", "不计"), ColGrey, chips, mult); continue; }
             chips = chips + c.Chips();
             Scoring.Add(res, 1, i, "+" + Convert.ToString(c.Chips()), ColChips, chips, mult);
             int enh = noEnh ? 0 : c.enh;
@@ -81,13 +81,13 @@ public class Scoring {
                 Scoring.Add(res, 1, i, "+30", ColChips, chips, mult);
             } else if (enh == 2) {
                 mult = mult + 4;
-                Scoring.Add(res, 1, i, "+4 倍", ColMult, chips, mult);
+                Scoring.Add(res, 1, i, Lx.Mult("4"), ColMult, chips, mult);
             } else if (enh == 3) {
                 double jf = run.HasRelic(71) ? 2.0 : 1.5;
                 mult = mult * jf;
                 Scoring.Add(res, 1, i, "×" + Fmt.Dec(jf), ColXMult, chips, mult);
             } else if (enh == 4 && !noMoney) {
-                ScoreStep s = new ScoreStep(1, i, "+1 钱", ColMoney, chips, mult);
+                ScoreStep s = new ScoreStep(1, i, Lx.Coins("1"), ColMoney, chips, mult);
                 s.money = 1;
                 money = money + 1;
                 res.steps.Add(s);
@@ -97,31 +97,31 @@ public class Scoring {
                 if (r == skipSlot) { continue; }
                 int id = run.relics[r].id;
                 bool joker = c.IsJoker();
-                if (id == 6 && c.IsRed() && !joker) { mult = mult + 3; Scoring.Add(res, 2, r, "+3 倍", ColMult, chips, mult); }
+                if (id == 6 && c.IsRed() && !joker) { mult = mult + 3; Scoring.Add(res, 2, r, Lx.Mult("3"), ColMult, chips, mult); }
                 else if (id == 7 && !c.IsRed() && !joker) { chips = chips + 25; Scoring.Add(res, 2, r, "+25", ColChips, chips, mult); }
-                else if (id == 21 && enh == 1) { mult = mult + 3; Scoring.Add(res, 2, r, "+3 倍", ColMult, chips, mult); }
+                else if (id == 21 && enh == 1) { mult = mult + 3; Scoring.Add(res, 2, r, Lx.Mult("3"), ColMult, chips, mult); }
                 else if (id == 22 && c.suit == 0 && !joker) { chips = chips + 40; Scoring.Add(res, 2, r, "+40", ColChips, chips, mult); }
-                else if (id == 23 && c.suit == 1 && !joker) { mult = mult + 4; Scoring.Add(res, 2, r, "+4 倍", ColMult, chips, mult); }
+                else if (id == 23 && c.suit == 1 && !joker) { mult = mult + 4; Scoring.Add(res, 2, r, Lx.Mult("4"), ColMult, chips, mult); }
                 else if (id == 24 && c.suit == 2 && !joker) {
                     chips = chips + 15; mult = mult + 2;
-                    Scoring.Add(res, 2, r, "+15 +2倍", ColMult, chips, mult);
+                    Scoring.Add(res, 2, r, "+15 " + Lx.Mult("2"), ColMult, chips, mult);
                 }
                 else if (id == 25 && c.suit == 3 && !joker && !noMoney) {
                     if (dice.Range(3) == 0) {
-                        ScoreStep s = new ScoreStep(2, r, "+1 钱", ColMoney, chips, mult);
+                        ScoreStep s = new ScoreStep(2, r, Lx.Coins("1"), ColMoney, chips, mult);
                         s.money = 1; money = money + 1; res.steps.Add(s);
                     }
                 }
-                else if (id == 26 && c.rank <= 4) { mult = mult + 2; Scoring.Add(res, 2, r, "+2 倍", ColMult, chips, mult); }
+                else if (id == 26 && c.rank <= 4) { mult = mult + 2; Scoring.Add(res, 2, r, Lx.Mult("2"), ColMult, chips, mult); }
                 else if (id == 27 && c.rank >= 8 && c.rank <= 10) { chips = chips + 30; Scoring.Add(res, 2, r, "+30", ColChips, chips, mult); }
                 else if (id == 28 && c.rank == 11) {
                     chips = chips + 20; mult = mult + 4;
-                    Scoring.Add(res, 2, r, "+20 +4倍", ColMult, chips, mult);
+                    Scoring.Add(res, 2, r, "+20 " + Lx.Mult("4"), ColMult, chips, mult);
                 }
                 else if (id == 29 && c.rank == 12) { mult = mult * 1.25; Scoring.Add(res, 2, r, "×1.25", ColXMult, chips, mult); }
-                else if (id == 42) { mult = mult + 1; Scoring.Add(res, 2, r, "+1 倍", ColMult, chips, mult); }
-                else if (id == 69 && enh == 4) { mult = mult + 3; Scoring.Add(res, 2, r, "+3 倍", ColMult, chips, mult); }
-                else if (id == 70 && enh == 2) { mult = mult + 4; Scoring.Add(res, 2, r, "+4 倍", ColMult, chips, mult); }
+                else if (id == 42) { mult = mult + 1; Scoring.Add(res, 2, r, Lx.Mult("1"), ColMult, chips, mult); }
+                else if (id == 69 && enh == 4) { mult = mult + 3; Scoring.Add(res, 2, r, Lx.Mult("3"), ColMult, chips, mult); }
+                else if (id == 70 && enh == 2) { mult = mult + 4; Scoring.Add(res, 2, r, Lx.Mult("4"), ColMult, chips, mult); }
             }
         }
 
@@ -133,18 +133,18 @@ public class Scoring {
             if (r == skipSlot) { continue; }
             Relic rl = run.relics[r];
             int id = rl.id;
-            if (id == 0) { mult = mult + 4; Scoring.Add(res, 2, r, "+4 倍", ColMult, chips, mult); }
+            if (id == 0) { mult = mult + 4; Scoring.Add(res, 2, r, Lx.Mult("4"), ColMult, chips, mult); }
             else if (id == 2 && combo.IsBomb()) { mult = mult * 3; Scoring.Add(res, 2, r, "×3", ColXMult, chips, mult); }
-            else if (id == 3 && t == 6) { mult = mult + 12; Scoring.Add(res, 2, r, "+12 倍", ColMult, chips, mult); }
+            else if (id == 3 && t == 6) { mult = mult + 12; Scoring.Add(res, 2, r, Lx.Mult("12"), ColMult, chips, mult); }
             else if (id == 4 && combo.IsPairFamily()) {
                 int pairs = t == 2 ? 1 : combo.length;
                 mult = mult + 3 * pairs;
-                Scoring.Add(res, 2, r, "+" + Convert.ToString(3 * pairs) + " 倍", ColMult, chips, mult);
+                Scoring.Add(res, 2, r, Lx.Mult(Convert.ToString(3 * pairs)), ColMult, chips, mult);
             }
             else if (id == 5 && combo.IsTripleFamily()) { chips = chips + 80; Scoring.Add(res, 2, r, "+80", ColChips, chips, mult); }
             else if (id == 11) {
                 int add = (Math.Max(0, run.money) / 5) * 2;
-                if (add > 0) { mult = mult + add; Scoring.Add(res, 2, r, "+" + Convert.ToString(add) + " 倍", ColMult, chips, mult); }
+                if (add > 0) { mult = mult + add; Scoring.Add(res, 2, r, Lx.Mult(Convert.ToString(add)), ColMult, chips, mult); }
             }
             else if (id == 12 && hasJoker) { mult = mult * 2; Scoring.Add(res, 2, r, "×2", ColXMult, chips, mult); }
             else if (id == 13 && (t == 6 || t == 7 || t == 8)) {
@@ -161,15 +161,15 @@ public class Scoring {
             else if (id == 15) {
                 int roll = dice.Range(16);
                 mult = mult + roll;
-                Scoring.Add(res, 2, r, "+" + Convert.ToString(roll) + " 倍", ColMult, chips, mult);
+                Scoring.Add(res, 2, r, Lx.Mult(Convert.ToString(roll)), ColMult, chips, mult);
             }
             else if (id == 16 && res.beat && !noMoney) {
-                ScoreStep s = new ScoreStep(2, r, "+2 钱", ColMoney, chips, mult);
+                ScoreStep s = new ScoreStep(2, r, Lx.Coins("2"), ColMoney, chips, mult);
                 s.money = 2;
                 money = money + 2;
                 res.steps.Add(s);
             }
-            else if ((id == 17 || id == 62) && rl.stacks > 0) { mult = mult + rl.stacks; Scoring.Add(res, 2, r, "+" + Fmt.Num(rl.stacks) + " 倍", ColMult, chips, mult); }
+            else if ((id == 17 || id == 62) && rl.stacks > 0) { mult = mult + rl.stacks; Scoring.Add(res, 2, r, Lx.Mult(Fmt.Num(rl.stacks)), ColMult, chips, mult); }
             else if ((id == 18 || id == 63 || id == 64) && rl.stacks > 0) {
                 double f = 1.0 + rl.stacks;
                 mult = mult * f;
@@ -185,21 +185,21 @@ public class Scoring {
             else if (id == 34 && t == 8) { mult = mult * 2.5; Scoring.Add(res, 2, r, "×2.5", ColXMult, chips, mult); }
             else if (id == 35 && t == 9) { mult = mult * 3; Scoring.Add(res, 2, r, "×3", ColXMult, chips, mult); }
             else if (id == 36 && t == 6) { chips = chips + 80; Scoring.Add(res, 2, r, "+80", ColChips, chips, mult); }
-            else if (id == 37 && t == 7) { mult = mult + 10; Scoring.Add(res, 2, r, "+10 倍", ColMult, chips, mult); }
+            else if (id == 37 && t == 7) { mult = mult + 10; Scoring.Add(res, 2, r, Lx.Mult("10"), ColMult, chips, mult); }
             else if (id == 38 && combo.IsBomb()) { chips = chips + 200; Scoring.Add(res, 2, r, "+200", ColChips, chips, mult); }
             else if (id == 39 && t == 11) { mult = mult * 4; Scoring.Add(res, 2, r, "×4", ColXMult, chips, mult); }
             else if (id == 40 && n >= 6) { mult = mult * 2; Scoring.Add(res, 2, r, "×2", ColXMult, chips, mult); }
-            else if (id == 41 && n == 5) { mult = mult + 10; Scoring.Add(res, 2, r, "+10 倍", ColMult, chips, mult); }
+            else if (id == 41 && n == 5) { mult = mult + 10; Scoring.Add(res, 2, r, Lx.Mult("10"), ColMult, chips, mult); }
             else if (id == 43 && res.beat) { chips = chips + 60; Scoring.Add(res, 2, r, "+60", ColChips, chips, mult); }
             else if (id == 44 && res.beat && round.beatStreak > 0) {
                 double f = 1.0 + 0.5 * round.beatStreak;
                 mult = mult * f;
                 Scoring.Add(res, 2, r, "×" + Fmt.Dec(f), ColXMult, chips, mult);
             }
-            else if (id == 45 && !res.beat) { mult = mult + 8; Scoring.Add(res, 2, r, "+8 倍", ColMult, chips, mult); }
+            else if (id == 45 && !res.beat) { mult = mult + 8; Scoring.Add(res, 2, r, Lx.Mult("8"), ColMult, chips, mult); }
             else if (id == 46 && round.playsMade > 0) {
                 mult = mult + 3 * round.playsMade;
-                Scoring.Add(res, 2, r, "+" + Convert.ToString(3 * round.playsMade) + " 倍", ColMult, chips, mult);
+                Scoring.Add(res, 2, r, Lx.Mult(Convert.ToString(3 * round.playsMade)), ColMult, chips, mult);
             }
             else if (id == 61 && round.discardsUsed == 0) { mult = mult * 2; Scoring.Add(res, 2, r, "×2", ColXMult, chips, mult); }
             else if (id == 65) {
@@ -224,16 +224,16 @@ public class Scoring {
             double f = run.HasRelic(1) ? 3.0 : 2.0;
             if (round.Has(12)) { f = 1.5; }
             mult = mult * f;
-            Scoring.Add(res, 3, -1, "管上！×" + Fmt.Dec(f), ColXMult, chips, mult);
+            Scoring.Add(res, 3, -1, Lx.F("fx.beat", "管上！×{0}", Fmt.Dec(f)), ColXMult, chips, mult);
         }
         // Boss 规矩的削减放在最后，玩家一眼看出是规矩吃掉的
-        if (round.Has(8) && (t == 6 || t == 7 || t == 8)) { mult = mult * 0.5; Scoring.Add(res, 4, -1, "瘸腿李：倍率减半", ColGrey, chips, mult); }
-        if (round.Has(17) && n < 5) { mult = mult * 0.5; Scoring.Add(res, 4, -1, "拖油瓶：倍率减半", ColGrey, chips, mult); }
+        if (round.Has(8) && (t == 6 || t == 7 || t == 8)) { mult = mult * 0.5; Scoring.Add(res, 4, -1, Lx.F("fx.halved", "{0}：倍率减半", BossRule.Title(8)), ColGrey, chips, mult); }
+        if (round.Has(17) && n < 5) { mult = mult * 0.5; Scoring.Add(res, 4, -1, Lx.F("fx.halved", "{0}：倍率减半", BossRule.Title(17)), ColGrey, chips, mult); }
         bool zeroed = false;
         string why = "";
-        if (round.Has(2) && (t == 1 || t == 2)) { zeroed = true; why = "笑面虎：不计分"; }
-        if (round.Has(13) && round.playsMade == 0) { zeroed = true; why = "断头台：第一手不计分"; }
-        if (round.Has(19) && round.firstType != 0 && t != round.firstType) { zeroed = true; why = "独断爷：只认" + Combo.Name(round.firstType); }
+        if (round.Has(2) && (t == 1 || t == 2)) { zeroed = true; why = Lx.F("fx.zeroed", "{0}：不计分", BossRule.Title(2)); }
+        if (round.Has(13) && round.playsMade == 0) { zeroed = true; why = Lx.F("fx.zeroFirst", "{0}：第一手不计分", BossRule.Title(13)); }
+        if (round.Has(19) && round.firstType != 0 && t != round.firstType) { zeroed = true; why = Lx.F("fx.onlyType", "{0}：只认{1}", BossRule.Title(19), Combo.Name(round.firstType)); }
         if (zeroed) {
             mult = 0;
             Scoring.Add(res, 4, -1, why, ColGrey, chips, mult);

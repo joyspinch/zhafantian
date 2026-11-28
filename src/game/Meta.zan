@@ -6,7 +6,9 @@ namespace Zft;
 // 成就定义。Steam 接入后 API 名为 "ACH_" + id。
 public class Achievement {
     public const int Count = 35;
-    public static string Name(int id) {
+    public static string Name(int id) { return Lx.D(Lx.Id("ach", id, "name"), Achievement.ZhName(id)); }
+    public static string Desc(int id) { return Lx.D(Lx.Id("ach", id, "desc"), Achievement.ZhDesc(id)); }
+    static string ZhName(int id) {
         string[] t = new string[] { "初出茅庐", "管得住", "炸翻了", "天王盖地虎", "一飞冲天", "四平八稳", "十八般武艺",
             "万元户", "十万火急", "百万雄师", "亿万富翁", "小有积蓄", "富可敌国", "渐入佳境", "炸翻天",
             "连环炮", "精兵简政", "人多势众", "满载而归", "秘籍狂人", "一手定乾坤", "绝处逢生",
@@ -14,7 +16,7 @@ public class Achievement {
             "轻装上阵", "收藏家", "老牌友", "管上狂魔", "炸弹狂人" };
         return t[id];
     }
-    public static string Desc(int id) {
+    static string ZhDesc(int id) {
         if (id == 0) { return "打完一局"; }
         if (id == 1) { return "一局内管上 10 次"; }
         if (id == 2) { return "打出炸弹"; }
@@ -55,10 +57,10 @@ public class Achievement {
     public static string Reward(int id) {
         string s = "";
         for (int d = 0; d < Deck.Count; d = d + 1) {
-            if (Deck.UnlockAch(d) == id) { s = s + (s == "" ? "" : "、") + Deck.Name(d); }
+            if (Deck.UnlockAch(d) == id) { s = s + (s == "" ? "" : Lx.D("list.sep", "、")) + Deck.Name(d); }
         }
         for (int r = 0; r < Relic.Count; r = r + 1) {
-            if (Relic.UnlockAch(r) == id) { s = s + (s == "" ? "" : "、") + "「" + Relic.Name(r) + "」"; }
+            if (Relic.UnlockAch(r) == id) { s = s + (s == "" ? "" : Lx.D("list.sep", "、")) + Lx.F("quote", "「{0}」", Relic.Name(r)); }
         }
         return s;
     }

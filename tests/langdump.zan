@@ -1,0 +1,27 @@
+using System;
+using System.Collections.Generic;
+using Zft;
+
+// 生成底本里的动态键：调用每张数据表的每一项，Lx.rec 记下 键→中文，输出 JSON（tools/lang-sync.py 合并进 lang/zh-Hans.json）。
+public class LangDump {
+    static string Esc(string s) { return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n"); }
+    public static void Main() {
+        Lx.rec = new Dictionary<string, string>();
+        for (int i = 0; i < Relic.Count; i = i + 1) { Relic.Name(i); Relic.Desc(i); }
+        for (int i = 0; i < Consumable.TalismanCount; i = i + 1) { Consumable.Name(i); Consumable.Desc(i); }
+        for (int i = 0; i < BossRule.Count; i = i + 1) { BossRule.Title(i); BossRule.Desc(i); }
+        for (int i = 0; i < Deck.Count; i = i + 1) { Deck.Name(i); Deck.Desc(i); }
+        for (int i = 0; i <= Stake.Max; i = i + 1) { Stake.Desc(i); }
+        for (int i = 0; i < Achievement.Count; i = i + 1) { Achievement.Name(i); Achievement.Desc(i); }
+        for (int t = 0; t < Combo.TypeCount; t = t + 1) { Combo.Name(t); }
+        for (int e = 1; e <= 4; e = e + 1) { Card.EnhName(e); Card.EnhDesc(e); }
+        List<string> keys = new List<string>();
+        foreach (string k in Lx.rec.Keys) { keys.Add(k); }
+        keys.Sort();
+        Console.WriteLine("{");
+        for (int i = 0; i < keys.Count; i = i + 1) {
+            Console.WriteLine("  \"" + Esc(keys[i]) + "\": \"" + Esc(Lx.rec[keys[i]]) + "\"" + (i + 1 < keys.Count ? "," : ""));
+        }
+        Console.WriteLine("}");
+    }
+}

@@ -12,7 +12,10 @@ public class Relic {
 
     public const int Count = 76;
 
-    public static string Name(int id) {
+    // 本地化：键 relic.<id>.name / relic.<id>.desc；下面的中文是源语言
+    public static string Name(int id) { return Lx.D(Lx.Id("relic", id, "name"), Relic.ZhName(id)); }
+    public static string Desc(int id) { return Lx.D(Lx.Id("relic", id, "desc"), Relic.ZhDesc(id)); }
+    static string ZhName(int id) {
         string[] t = new string[] { "算盘", "铜锣", "鞭炮", "顺风旗", "双喜", "三元", "红灯笼", "黑墨",
             "老千袖", "茶壶", "财神", "聚宝盆", "王冠", "长龙", "回马枪", "骰子", "招财猫", "账本",
             "磨刀石", "铁拳", "春雷", "金蟾",
@@ -85,7 +88,7 @@ public class Relic {
         if (id == 75) { return 21; }
         return -1;
     }
-    public static string Desc(int id) {
+    static string ZhDesc(int id) {
         if (id == 0) { return "+4 倍"; }
         if (id == 1) { return "管上时的倍率由 ×2 变为 ×3"; }
         if (id == 2) { return "打出炸弹或王炸时 ×3 倍"; }
@@ -174,7 +177,7 @@ public class Relic {
     public string LiveDesc() {
         string b = Relic.Badge(this.id, this.stacks);
         if (b == "") { return Relic.Desc(this.id); }
-        string unit = (this.id == 60) ? " 筹" : ((this.id == 17 || this.id == 62) ? " 倍" : "");
-        return Relic.Desc(this.id) + "（当前 " + b + unit + "）";
+        string cur = this.id == 60 ? Lx.F("relic.cur.chips", "{0} 筹", b) : ((this.id == 17 || this.id == 62) ? Lx.F("relic.cur.mult", "{0} 倍", b) : b);
+        return Lx.F("relic.live", "{0}（当前 {1}）", Relic.Desc(this.id), cur);
     }
 }

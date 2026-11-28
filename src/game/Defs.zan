@@ -8,7 +8,10 @@ public class Consumable {
     public const int TalismanCount = 10;
     public static bool IsBook(int id) { return id >= 100; }
     public static string Name(int id) {
-        if (id >= 100) { return "秘籍·" + Combo.Name(id - 100); }
+        if (id >= 100) { return Lx.F("item.book.name", "秘籍·{0}", Combo.Name(id - 100)); }
+        return Lx.D(Lx.Id("item", id, "name"), Consumable.ZhName(id));
+    }
+    static string ZhName(int id) {
         string[] t = new string[] { "金符", "朱符", "玉符", "福符", "复刻符", "焚符", "染符", "升符", "点金符", "召符" };
         return t[id];
     }
@@ -20,8 +23,11 @@ public class Consumable {
     public static string Desc(int id) {
         if (id >= 100) {
             int ty = id - 100;
-            return Combo.Name(ty) + " 升一级（+" + Convert.ToString(Combo.StepChips(ty)) + " 筹，+" + Convert.ToString(Combo.StepMult(ty)) + " 倍）";
+            return Lx.F("item.book.desc", "{0} 升一级（+{1} 筹，+{2} 倍）", Combo.Name(ty), Lx.I(Combo.StepChips(ty)), Lx.I(Combo.StepMult(ty)));
         }
+        return Lx.D(Lx.Id("item", id, "desc"), Consumable.ZhDesc(id));
+    }
+    static string ZhDesc(int id) {
         if (id == 0) { return "选中至多 2 张牌，镀上金边（+30 筹）"; }
         if (id == 1) { return "选中至多 2 张牌，点上朱砂（+4 倍）"; }
         if (id == 2) { return "选中 1 张牌，嵌入翡翠（×1.5 倍）"; }
@@ -46,12 +52,14 @@ public class Consumable {
 // Boss 地主的规矩。tier 1 第 1 底起可出现，tier 2 第 3 底起。
 public class BossRule {
     public const int Count = 20;
-    public static string Title(int id) {
+    public static string Title(int id) { return Lx.D(Lx.Id("boss", id, "name"), BossRule.ZhTitle(id)); }
+    public static string Desc(int id) { return Lx.D(Lx.Id("boss", id, "desc"), BossRule.ZhDesc(id)); }
+    static string ZhTitle(int id) {
         string[] t = new string[] { "铁公鸡", "独眼龙", "笑面虎", "穷秀才", "钉子户", "守财奴", "闷葫芦", "霸王",
             "瘸腿李", "哑炮", "吝啬鬼", "大胃王", "笑里刀", "断头台", "铁算盘", "墙头草", "老学究", "拖油瓶", "封印师", "独断爷" };
         return t[id];
     }
-    public static string Desc(int id) {
+    static string ZhDesc(int id) {
         if (id == 0) { return "本关不许换牌"; }
         if (id == 1) { return "红色牌不计筹"; }
         if (id == 2) { return "单张、对子得分为零"; }
@@ -82,11 +90,13 @@ public class BossRule {
 // 起始牌组。
 public class Deck {
     public const int Count = 9;
-    public static string Name(int id) {
+    public static string Name(int id) { return Lx.D(Lx.Id("deck", id, "name"), Deck.ZhName(id)); }
+    public static string Desc(int id) { return Lx.D(Lx.Id("deck", id, "desc"), Deck.ZhDesc(id)); }
+    static string ZhName(int id) {
         string[] t = new string[] { "红牌组", "富贵牌组", "王府牌组", "短牌组", "秘籍牌组", "法宝牌组", "赌徒牌组", "炸药牌组", "翡翠牌组" };
         return t[id];
     }
-    public static string Desc(int id) {
+    static string ZhDesc(int id) {
         if (id == 0) { return "标准 54 张，没有花样"; }
         if (id == 1) { return "起手多 10 铜钱"; }
         if (id == 2) { return "多一对大小王（共 56 张）"; }
@@ -110,7 +120,8 @@ public class Deck {
 // 加倍等级（难度阶梯，累进生效）。
 public class Stake {
     public const int Max = 10;
-    public static string Desc(int lv) {
+    public static string Desc(int lv) { return Lx.D(Lx.Id("stake", lv, "desc"), Stake.ZhDesc(lv)); }
+    static string ZhDesc(int lv) {
         if (lv == 0) { return "标准难度"; }
         if (lv == 1) { return "小地主不给过关奖励"; }
         if (lv == 2) { return "目标分 ×1.2"; }
@@ -129,15 +140,20 @@ public class Stake {
         if (lv >= 2) { return 1.2; }
         return 1.0;
     }
-    public static string Label(int lv) { return lv == 0 ? "不加倍" : "加倍 " + Convert.ToString(lv); }
+    public static string Label(int lv) { return lv == 0 ? Lx.D("stake.none", "不加倍") : Lx.F("stake.label", "加倍 {0}", Lx.I(lv)); }
 }
 
 public class Fmt {
     // 整数显示，过万用"万"，过亿用"亿"。
     public static string Num(double v) {
         if (v < 0) { return "-" + Fmt.Num(-v); }
-        if (v >= 100000000.0) { return Fmt.Dec(v / 100000000.0) + "亿"; }
-        if (v >= 100000.0) { return Fmt.Dec(v / 10000.0) + "万"; }
+        if (Lx.D("num.style", "cjk") == "cjk") {
+            if (v >= 100000000.0) { return Lx.F("num.yi", "{0}亿", Fmt.Dec(v / 100000000.0)); }
+            if (v >= 100000.0) { return Lx.F("num.wan", "{0}万", Fmt.Dec(v / 10000.0)); }
+        } else {
+            if (v >= 1000000000.0) { return Fmt.Dec(v / 1000000000.0) + "B"; }
+            if (v >= 1000000.0) { return Fmt.Dec(v / 1000000.0) + "M"; }
+        }
         long n = (long)(v + 0.5);
         string raw = Convert.ToString(n);
         if (n < 10000) { return raw; }

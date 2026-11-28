@@ -115,12 +115,12 @@ public class Flow {
         if (Consumable.IsBook(id)) {
             int ty = id - 100;
             run.levels[ty] = run.levels[ty] + 1;
-            return Combo.Name(ty) + " 升到 Lv." + Convert.ToString(run.levels[ty]);
+            return Lx.F("msg.levelUp", "{0} 升到 Lv.{1}", Combo.Name(ty), Lx.I(run.levels[ty]));
         }
         if (id == 8) {
             int add = Math.Min(20, Math.Max(0, run.money));
             run.Earn(add);
-            return "点金：+" + Convert.ToString(add) + " 铜钱";
+            return Lx.F("msg.midas", "点金：+{0} 铜钱", Lx.I(add));
         }
         if (id == 9) {
             if (run.relics.Count >= run.MaxRelics()) { return null; }
@@ -129,7 +129,7 @@ public class Flow {
             if (cand.Count == 0) { return null; }
             int pick = cand[run.rng.Range(cand.Count)];
             run.GainRelic(pick);
-            return "召来了「" + Relic.Name(pick) + "」";
+            return Lx.F("msg.summon", "召来了「{0}」", Relic.Name(pick));
         }
         return null;
     }
@@ -145,27 +145,27 @@ public class Flow {
         if (id <= 3) {
             int enh = id + 1;
             for (int k = 0; k < sel.Count; k = k + 1) { sel[k].enh = enh; }
-            return "附上了「" + Card.EnhName(enh) + "」";
+            return Lx.F("msg.enhance", "附上了「{0}」", Card.EnhName(enh));
         }
         if (id == 4) {
             Card src = sel[0];
             Card c = run.AddCard(src.rank, src.suit);
             c.enh = src.enh;
-            return "复刻了一张 " + src.Label();
+            return Lx.F("msg.copy", "复刻了一张 {0}", src.Label());
         }
         if (id == 5) {
             Flow.Burn(run, sel);
-            return "焚毁了 " + Convert.ToString(sel.Count) + " 张牌";
+            return Lx.F("msg.burn", "焚毁了 {0} 张牌", Lx.I(sel.Count));
         }
         if (id == 6) {
             int suit = sel[0].suit;
-            if (sel[0].IsJoker()) { return "王没有花色"; }
+            if (sel[0].IsJoker()) { return Lx.D("msg.jokerNoSuit", "王没有花色"); }
             for (int k = 0; k < sel.Count; k = k + 1) { if (!sel[k].IsJoker()) { sel[k].suit = suit; } }
-            return "染成了 " + Card.SuitGlyph(suit);
+            return Lx.F("msg.dye", "染成了 {0}", Card.SuitGlyph(suit));
         }
         if (id == 7) {
             for (int k = 0; k < sel.Count; k = k + 1) { if (sel[k].rank < 12) { sel[k].rank = sel[k].rank + 1; } }
-            return "点数 +1";
+            return Lx.D("msg.rankUp", "点数 +1");
         }
         return "";
     }

@@ -47,8 +47,8 @@ public class Card {
         if (rank == 10) { return "K"; }
         if (rank == 11) { return "A"; }
         if (rank == 12) { return "2"; }
-        if (rank == 13) { return "小王"; }
-        return "大王";
+        if (rank == 13) { return Lx.D("card.jokerSmall", "小王"); }
+        return Lx.D("card.jokerBig", "大王");
     }
     public static string SuitGlyph(int suit) {
         if (suit == 0) { return "♠"; }
@@ -70,14 +70,16 @@ public class Card {
         return 20;
     }
 
-    public static string EnhName(int enh) {
+    public static string EnhName(int enh) { return enh <= 0 ? "" : Lx.D(Lx.Id("enh", enh, "name"), Card.ZhEnhName(enh)); }
+    public static string EnhDesc(int enh) { return enh <= 0 ? "" : Lx.D(Lx.Id("enh", enh, "desc"), Card.ZhEnhDesc(enh)); }
+    static string ZhEnhName(int enh) {
         if (enh == 1) { return "金边"; }
         if (enh == 2) { return "朱砂"; }
         if (enh == 3) { return "翡翠"; }
         if (enh == 4) { return "福字"; }
         return "";
     }
-    public static string EnhDesc(int enh) {
+    static string ZhEnhDesc(int enh) {
         if (enh == 1) { return "计分时 +30 筹"; }
         if (enh == 2) { return "计分时 +4 倍"; }
         if (enh == 3) { return "计分时 ×1.5 倍"; }

@@ -21,7 +21,8 @@ public class Combo {
 
     public const int TypeCount = 12;
 
-    public static string Name(int type) {
+    public static string Name(int type) { return Lx.D(Lx.Id("combo", type, "name"), Combo.ZhName(type)); }
+    static string ZhName(int type) {
         if (type == 1) { return "单张"; }
         if (type == 2) { return "对子"; }
         if (type == 3) { return "三张"; }
@@ -57,12 +58,12 @@ public class Combo {
 
     public string Describe() {
         if (this.type == 0) { return "—"; }
-        if (this.type == 11) { return "王炸"; }
+        if (this.type == 11) { return Combo.Name(11); }
         string k = Card.RankName(this.key);
         if (this.type == 6 || this.type == 7 || this.type == 8) {
-            return Combo.Name(this.type) + " " + Card.RankName(this.key - this.length + 1) + "-" + k;
+            return Lx.F("combo.descRun", "{0} {1}-{2}", Combo.Name(this.type), Card.RankName(this.key - this.length + 1), k);
         }
-        return Combo.Name(this.type) + " " + k;
+        return Lx.F("combo.desc", "{0} {1}", Combo.Name(this.type), k);
     }
 }
 

@@ -219,8 +219,8 @@ public class RunState {
     }
     public string LandlordName() { return this.LandlordNameFor(this.blind); }
     public string LandlordNameFor(int blind) {
-        if (blind == 0) { return "王掌柜"; }
-        if (blind == 1) { return "钱员外"; }
+        if (blind == 0) { return Lx.D("landlord.small", "王掌柜"); }
+        if (blind == 1) { return Lx.D("landlord.big", "钱员外"); }
         return BossRule.Title(this.BossOf(this.ante));
     }
 

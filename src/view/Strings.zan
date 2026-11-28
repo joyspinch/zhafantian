@@ -1,88 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using Platform;
 
 namespace Zft;
 
-// 语言包：内嵌在代码里（打包不需要额外资源文件），装进 System.Globalization.Lang 的缓存，经 Platform.Loc 查表。
-// 目前覆盖：设置 / 暂停菜单 / 按键名 / 手柄提示。其余界面文字仍是中文直写（见 DESIGN.md 上架清单「英文本地化」）。
-// 新增文字：加一行 Add("键", "中文", "English")，界面里用 Tr.T("键")。
+// 界面文字查表（Platform.Loc）。语言包在 lang/<code>.json（build.sh 用 --embed lang=lang 烤进可执行文件）。
 public class Tr {
-    static Dictionary<string, string> zh;
-    static Dictionary<string, string> en;
-
-    static void Add(string key, string z, string e) { Tr.zh[key] = z; Tr.en[key] = e; }
-
-    public static void Install() {
-        Tr.zh = new Dictionary<string, string>();
-        Tr.en = new Dictionary<string, string>();
-        Add("pause.title", "暂 停", "PAUSED");
-        Add("pause.resume", "继续", "Resume");
-        Add("pause.settings", "设置", "Settings");
-        Add("pause.rules", "怎么玩", "How to play");
-        Add("pause.menu", "放弃本局 · 回主菜单", "Abandon run");
-        Add("pause.quit", "退出游戏", "Quit game");
-        Add("pause.overlay", "Steam 界面已打开，游戏已暂停", "Steam overlay open — game paused");
-        Add("set.title", "设 置", "SETTINGS");
-        Add("set.display", "显示", "Display");
-        Add("set.mode", "显示模式", "Window mode");
-        Add("set.mode.0", "窗口", "Windowed");
-        Add("set.mode.1", "全屏（无边框）", "Fullscreen (borderless)");
-        Add("set.mode.2", "独占全屏", "Exclusive fullscreen");
-        Add("set.res", "窗口大小", "Window size");
-        Add("set.res.full", "全屏时跟随显示器", "Follows display");
-        Add("set.fps", "帧率上限", "Frame cap");
-        Add("set.fps.0", "跟随刷新率", "Display refresh");
-        Add("set.audio", "声音", "Audio");
-        Add("set.master", "主音量", "Master");
-        Add("set.music", "音乐", "Music");
-        Add("set.sfx", "音效", "Effects");
-        Add("set.voice", "语音", "Voice");
-        Add("set.mute", "静音", "Mute");
-        Add("set.on", "开", "On");
-        Add("set.off", "关", "Off");
-        Add("set.lang", "语言", "Language");
-        Add("set.lang.note", "英文目前只覆盖设置与提示", "English covers settings & prompts only for now");
-        Add("set.keys", "按键", "Controls");
-        Add("set.rebind", "改键", "Rebind");
-        Add("set.press", "请按新按键…（Esc 取消）", "Press a key… (Esc cancels)");
-        Add("set.rejected", "这个键不能绑定", "That key is reserved");
-        Add("set.swapped", "已与「{0}」互换", "Swapped with \"{0}\"");
-        Add("set.defaults", "恢复默认", "Reset to defaults");
-        Add("set.back", "返回", "Back");
-        Add("set.confirmBtn", "手柄确认键", "Pad confirm button");
-        Add("set.confirm.0", "南键（A / ×）", "South (A / ×)");
-        Add("set.confirm.1", "东键（B / ○）", "East (B / ○)");
-        Add("act.play", "出牌", "Play hand");
-        Add("act.discard", "换牌", "Discard");
-        Add("act.sort", "排序", "Sort hand");
-        Add("act.deck", "查看牌组", "View deck");
-        Add("act.rules", "怎么玩", "How to play");
-        Add("act.mute", "静音", "Mute");
-        Add("act.fullscreen", "全屏", "Fullscreen");
-        Add("hint.select", "选择", "Select");
-        Add("hint.back", "返回", "Back");
-        Add("hint.play", "出牌", "Play");
-        Add("hint.discard", "换牌", "Discard");
-        Add("hint.sort", "排序", "Sort");
-        Add("hint.deck", "牌组", "Deck");
-        Add("hint.pause", "暂停", "Pause");
-        Add("hint.move", "移动", "Move");
-        Add("menu.settings", "设置", "Settings");
-        if (Lang.packs == null) { Lang.packs = new Dictionary<string, Dictionary<string, string>>(); }
-        Lang.packs["zh"] = Tr.zh;
-        Lang.packs["en"] = Tr.en;
-    }
-
     public static string T(string key) { return Loc.T(key); }
     public static string F(string key, string a) { return Loc.F(key, a); }
-    public static bool English() { return Loc.Language() == "en"; }
-
-    // 未翻译的键（发版前检查）：en 相对 zh 缺哪些
-    public static List<string> MissingEnglish() {
-        List<string> r = new List<string>();
-        foreach (string k in Tr.zh.Keys) { if (!Tr.en.ContainsKey(k)) { r.Add(k); } }
-        return r;
-    }
+    public static bool Cjk() { string c = Loc.Language(); return c.StartsWith("zh") || c == "ja" || c == "ko"; }
 }

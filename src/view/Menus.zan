@@ -161,10 +161,8 @@ public partial class Game {
 
         // ---- 语言 ----
         G.TextL(x, y + 10, Tr.T("set.lang"), 0xFFCDB58A, 14, true); y = y + 28;
-        bool en = Tr.English();
-        int dl = this.Stepper(x, y, Tr.T("set.lang"), en ? "English" : "简体中文", true);
-        if (dl != 0) { s.language = en ? "zh" : "en"; Loc.SetLanguage(s.language); s.Save(); }
-        if (Tr.English()) { G.TextL(x, y + 44, Tr.T("set.lang.note"), 0x90CDB58A, 12, false); }
+        int dl = this.Stepper(x, y, Tr.T("set.lang"), Loc.NativeName(Loc.Language()), true);
+        if (dl != 0) { s.language = Loc.Next(Loc.Language(), dl); Loc.SetLanguage(s.language); s.Save(); }
 
         // ---- 按键 ----
         double kx = px + 560; double ky = py + 74;
@@ -190,7 +188,7 @@ public partial class Game {
         if (this.Btn(px + 40, py + ph - 64, 200, 44, Tr.T("set.defaults"), 0xFF5B4630, true, 16)) {
             s.ResetAll();
             Plat.rebind.ResetAll();
-            s.language = Tr.English() ? "en" : "zh";
+            s.language = Loc.Language();
             s.windowMode = Display.SetMode(Plat.host, s.windowMode, s.width, s.height, s.monitor);
             Plat.limiter.SetTarget(s.fpsCap);
             Plat.ApplyAudio();

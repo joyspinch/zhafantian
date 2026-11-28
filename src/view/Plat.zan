@@ -52,8 +52,8 @@ public class Plat {
         s.DefaultBinding("mute", Vk.Letter("m"));
         s.DefaultBinding("fullscreen", Vk.F11);
         s.Load();
+        if (s.language == "zh") { s.language = "zh-Hans"; }   // 1.0 之前的设置只有 zh / en
         Plat.settings = s;
-        Tr.Install();
 
         // Steam：找不到库 / 客户端没开时自动降级为空操作
         if (Plat.SteamAppId != 0u) {
@@ -65,14 +65,10 @@ public class Plat {
         Steam.OnOverlayChanged = (bool on) => { if (on) { Plat.overlayPending = true; } };
         Plat.ach = AchievementMap.Sequential("ACH_", Achievement.Count);
 
-        // 语言：玩家选过就用玩家的；否则跟随 Steam；都没有用中文
-        string lang = s.language;
-        if (lang != "zh" && lang != "en") {
-            string loc = Steam.Locale("");
-            lang = loc.StartsWith("en") ? "en" : "zh";
-            s.language = lang;
-        }
-        Loc.SetLanguage(lang);
+        // 语言：玩家选过就用玩家的；否则跟随 Steam 客户端语言；再否则按系统语言（Loc.InitGame 内部）
+        if (s.language == "" && Steam.Active) { s.language = Loc.FromSteam(Steam.Language); }
+        Loc.InitGame(s);
+        if (!Plat.automation) { s.Save(); }
 
         Plat.rebind = new KeyRebind(s, null);
         // 方向键与 Esc 留给菜单导航
@@ -168,6 +164,10 @@ public class Plat {
     public static int PadTextColor(int b) { return Glyph.TextColor(Pads.ActiveLayout(), b); }
 
     public static void Shutdown() {
+        // 本次运行遇到的缺键：ZFT_LOC_REPORT=路径（巡演用）；正常运行写到日志目录
+        string lr = Environment.GetEnvironmentVariable("ZFT_LOC_REPORT");
+        if (lr != null && lr != "") { Loc.WriteMissingReport(lr); }
+        else if (!Plat.automation) { Loc.WriteMissingReport(Path.Combine(AppPaths.Logs(), "loc-missing.json")); }
         if (Plat.settings != null) { Plat.settings.Save(); }
         Steam.Shutdown();
         Pads.Shutdown();

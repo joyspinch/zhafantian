@@ -8,9 +8,10 @@ ZAN_HOME="${ZAN_HOME:-$HOME/Desktop/zan-lang}"
 COMMON="${COMMON:-../common}"
 FILTER="debug info with an invalid version|duplicate libraries|nounwind|^Optimization report|^  (Escape|ARC|DCE|Devirt):|^Compiled"
 mkdir -p build
-"$ZAN_HOME/build/zanc" tests/unit.zan src/game --auto-stdlib --package-project "$ZAN_HOME" -o build/unit 2>&1 | grep -v -E "$FILTER" || true
+"$ZAN_HOME/build/zanc" tests/unit.zan src/game "$COMMON/platform/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/unit 2>&1 | grep -v -E "$FILTER" || true
 ./build/unit
 "$ZAN_HOME/build/zanc" tests/save.zan src/game src/view/Profile.zan "$COMMON/platform/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/save 2>&1 | grep -v -E "$FILTER" || true
 # 有真实旧档就拷一份进去比对（只读，不动原文件）
 LEGACY="$HOME/.zhafantian/profile.txt"
+[ -f "$LEGACY" ] || LEGACY="$LEGACY.migrated"   # 已迁移过的旧档也能拿来比对
 if [ -f "$LEGACY" ]; then ./build/save "$LEGACY"; else ./build/save; fi

@@ -158,6 +158,7 @@ public partial class Game {
     }
 
     public void StartRound() {
+        if (this.run == null) { return; }   // 防御：没有进行中的一局（曾在一次手柄自测里出现过，未能复现）
         this.round = new RoundState(this.run);
         this.hand.Clear();
         this.played.Clear();

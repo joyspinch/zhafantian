@@ -134,7 +134,11 @@
 ### 5.4 设置 / 暂停 / 手柄
 - Esc / 手柄 Start 打开暂停菜单（继续 / 设置 / 放弃本局 / 退出）；Steam Overlay 打开时自动暂停。主菜单也有「设置」。
 - 设置：显示模式（窗口 / 无边框全屏；Windows 另有独占）、窗口大小（显示器枚举 + 1280/1600/1920 保底）、帧率上限（跟随刷新 / 30–144）、主音量 / 音乐 / 音效 / 语音 / 静音、语言（简中 / English）、7 个动作改键（冲突自动互换，方向键与 Esc 保留给导航）、手柄确认键（南 / 东）。F11 切全屏。
-- 本地化：`src/view/Strings.zan` 内嵌 zh / en 两个包，经 `Platform.Loc` 查表；目前覆盖设置、暂停、按键名、提示条，其余界面仍中文直写。
+- 本地化：10 种语言（zh-Hans 源 / zh-Hant / en / ja / ko / ru / de / fr / es / pt-BR），`lang/<code>.json` 经 `--embed lang=lang` 烤进可执行文件，`Loc.InitGame` 启动（未选过时跟随 Steam 客户端语言，再按系统语言；旧设置 `zh` → `zh-Hans`）。设置里「语言」在有包的语言间循环，显示母语名。
+  - 数据表（法宝 / 符 / 秘籍 / 规矩 / 牌组 / 加倍 / 成就 / 牌型 / 改造）用动态键 `relic.<id>.name` 等，源中文保留在代码里作缺省值；`python3 -I tools/lang-sync.py` 从代码（静态调用 + `tests/langdump.zan` 动态键）同步底本 `lang/zh-Hans.json`。zh-Hant 由 `tools/zh-hant-from-hans.py` 字表转换。
+  - 术语、专名处理与牌面汉字取舍见 `lang/GLOSSARY.md`（**AI 翻译，上架前需母语校对**）。
+  - 版面：`src/view/Fit.zan`（Platform.TextFit：单行缩字号→截断，段落按词换行→缩字号→截断），按钮、印章、卡片、面板标题、设置行、规则页（统一字号）都走它。
+  - 检查：`./test.sh` 末尾 `loc.py check lang --langs all`；`tools/loc-tour.sh` 每种语言 + qps 伪本地化跑巡演，输出运行期缺键与被截断的文字。
 - 手柄：`common/input` 的 `FocusNav`（没用 `KitFocus`：本作不引 `common/kit`）。所有按钮、悬停区（法宝、消耗品、商品、图鉴、成就行）、手牌都登记焦点；确认键 = 在焦点处点一下，所以各界面原有鼠标逻辑不改就能用手柄。快捷：Y 出牌、X 换牌、LB 排序、RB 牌组、View 规则、B 返回/取消选择、Start 暂停。用手柄时底部显示按钮提示（按布局区分 Xbox / PS / Switch），键盘时显示当前绑定的键。
 - 自测：`./padtest.sh`（虚拟 Xbox 手柄只按按钮走完 暂停→设置改音量→开局→选牌/出牌/换牌→结算→集市购买→下一关→暂停放弃；同时用假 steam_api 库验证成就写入与 Overlay 暂停）。
 
@@ -224,7 +228,8 @@
 | 富状态 | ❌ |
 | 手柄全流程 + 按键提示 | ✅ 虚拟手柄实测；⚠ 没有接真手柄（本机无手柄），没有震动 |
 | 教学关 / 新手引导 | ❌ 仅规则页 |
-| 英文本地化 | ⚠ 只有设置 / 暂停 / 提示；牌型、法宝、规则等正文未翻译 |
+| 多语言（10 种：简中源 + 繁中/英/日/韩/俄/德/法/西/葡巴） | ✅ 全量 570 键，loc check 0 错误，每语言巡演缺键 0；⚠ **AI 翻译，需母语校对**；⚠ 长文本区（成就行描述、左栏 Boss 规矩、商店符描述）在德/俄/法会缩字号或截断，见 tools/loc-tour.sh 报告 |
+| 字形覆盖（日/韩/俄/德/法/葡的字符） | ⚠ 目前用系统字体渲染；换 OFL 字体后需跑 `loc-fonts` 查缺字 |
 | 字体授权 | ❌ 目前用引擎自带字体渲染中文；商用需换 OFL 字体（Noto Sans SC 等）并用 `common/platform/tools/bake_cjk_font_ofl.py` 烘焙 |
 | macOS 打包（`tools/release/package-mac.sh`：universal arm64+x64 .app / zip，ad-hoc 签名） | ✅ `--smoke 8` 通过（.app 17M、zip 5.9M；用临时 HOME 放旧档，包内程序启动即完成迁移）；⚠ Developer ID 签名 + 公证需要开发者账号；⚠ 交叉目标构建的画面未人工看过（tools/release 已知问题 1） |
 | Windows / Linux 构建 | ❌ zan-lang 交叉编译目前失败（见 tools/release/README.md），需在对应系统本机构建，未做 |

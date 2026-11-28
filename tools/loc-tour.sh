@@ -14,7 +14,7 @@ fail=0
 for L in "${LANGS[@]}"; do
   D="build/loc-tour/$L"; rm -rf "$D"; mkdir -p "$D"
   EXTRA=(); [ "$L" = qps ] && EXTRA=(ZAN_LANG_DIR="$PWD/build/loc-tour/qps-pack")
-  out=$(env "${EXTRA[@]}" ZFT_MUTE=1 ZAN_LANG="$L" ZFT_TOUR="$PWD/$D" ZFT_LOC_REPORT="$PWD/$D/missing.json" timeout 240 ./build/zhafantian 2>&1 | grep "^\[loc\]")
+  out=$(env ${EXTRA[@]+"${EXTRA[@]}"} ZFT_MUTE=1 ZAN_LANG="$L" ZFT_TOUR="$PWD/$D" ZFT_LOC_REPORT="$PWD/$D/missing.json" timeout 240 ./build/zhafantian 2>&1 | grep "^\[loc\]")
   n=$(ls "$D"/*.png 2>/dev/null | wc -l | tr -d ' ')
   miss=$(python3 -c "import json,sys;d=json.load(open('$D/missing.json'));print(sum(len(v) for v in d.values()))" 2>/dev/null || echo "?")
   echo "$L: shots=$n missing=$miss  $out"

@@ -21,7 +21,7 @@ public class Plat {
     public static FrameLimiter limiter;
     public static AchievementMap ach;
     public static FocusNav nav;
-    public static GuiHost host;
+    public static Game.Foundation.Gui.GuiHost host;
     public static VirtualBackend vpad;     // ZFT_PADTEST 时的虚拟手柄
     public static bool automation;
     public static bool overlayPending;     // Steam 界面刚打开，主循环据此暂停
@@ -32,7 +32,7 @@ public class Plat {
     static bool Has(string env) { string v = Environment.GetEnvironmentVariable(env); return v != null && v != ""; }
 
     // 返回 false 表示应立即退出（Steam 要求经客户端重启）。
-    public static bool Init(GuiHost h) {
+    public static bool Init(Game.Foundation.Gui.GuiHost h) {
         Plat.host = h;
         AppPaths.Init(Plat.Studio, Plat.GameDir);
         Plat.automation = Has("ZFT_AUTOPLAY") || Has("ZFT_TOUR") || Has("ZFT_PADTEST");

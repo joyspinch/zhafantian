@@ -12,6 +12,8 @@ COMMON="${COMMON:-../common}"
 if [ "$(uname)" = Darwin ] && [ -z "${ZAN_LIB_PATH:-}" ] && command -v xcrun >/dev/null; then
   export ZAN_LIB_PATH="$(xcrun --show-sdk-path)/usr/lib"
 fi
+# 先删旧产物：编译失败时，末尾的 test -x 不会被上一次的可执行文件骗过
+rm -f "${OUT:?}"
 "$ZAN_HOME/build/zanc" src "$COMMON/platform/src" "$COMMON/steam/src" "$COMMON/input/src" --embed lang=lang --auto-stdlib --package-project "$ZAN_HOME" "$@" -o "$OUT" 2>&1 \
   | grep -v -E "debug info with an invalid version|duplicate libraries|nounwind|^Optimization report|^  (Escape|ARC|DCE|Devirt):" || true
 test -x "$OUT"

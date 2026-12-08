@@ -231,7 +231,7 @@
 | 多语言（10 种：简中源 + 繁中/英/日/韩/俄/德/法/西/葡巴） | ✅ 全量 570 键，loc check 0 错误，每语言巡演缺键 0；⚠ **AI 翻译，需母语校对**；⚠ 长文本区（成就行描述、左栏 Boss 规矩、商店符描述）在德/俄/法会缩字号或截断，见 tools/loc-tour.sh 报告 |
 | 字形覆盖（日/韩/俄/德/法/葡的字符） | ⚠ 目前用系统字体渲染；换 OFL 字体后需跑 `loc-fonts` 查缺字 |
 | 字体授权 | ❌ 目前用引擎自带字体渲染中文；商用需换 OFL 字体（Noto Sans SC 等）并用 `common/platform/tools/bake_cjk_font_ofl.py` 烘焙 |
-| macOS 打包（`tools/release/package-mac.sh`：universal arm64+x64 .app / zip，ad-hoc 签名） | ✅ `--smoke 8` 通过（.app 17M、zip 5.9M；用临时 HOME 放旧档，包内程序启动即完成迁移）；⚠ Developer ID 签名 + 公证需要开发者账号；⚠ 交叉目标构建的画面未人工看过（tools/release 已知问题 1） |
+| macOS 打包（`tools/release/package-mac.sh`，默认 arm64，ad-hoc 签名） | ✅ 2026-12-07 新引擎实测：arm64 .app 4.2M / zip 1.7M / dmg 1.8M，`--smoke-strict` 窗口截图 3/3 非空白，并人工看过主菜单截图；⚠ x86_64 切片在新引擎下白屏（zan-lang 问题，见 tools/release README 已知问题 4），暂只出 arm64；⚠ Developer ID 签名 + 公证需要开发者账号 |
 | Windows / Linux 构建 | ❌ zan-lang 交叉编译目前失败（见 tools/release/README.md），需在对应系统本机构建，未做 |
 | 商店页素材：胶囊图、截图、预告片 | ⚠ 有截图巡演 |
 | 音乐：多首曲目（菜单 / 对局 / Boss） | ⚠ 1 首程序化 |

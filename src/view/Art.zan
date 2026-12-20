@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Platform;
 
 namespace Zft;
 
@@ -228,7 +229,7 @@ public class Art {
         G.RRect(cx - size / 2, cy - size / 2, size, size, size * 0.08, red);
         G.RStroke(cx - size / 2 + size * 0.07, cy - size / 2 + size * 0.07, size * 0.86, size * 0.86, size * 0.05, G.A(0xFFFFE9D6, alpha), size * 0.035);
         List<string> ch = Txt.Chars(text);
-        bool cjk = ch.Count == 2 && Platform.TextFit.IsCjk(Platform.TextFit.CodePoint(ch[0])) && Platform.TextFit.IsCjk(Platform.TextFit.CodePoint(ch[1]));
+        bool cjk = ch.Count == 2 && TextFit.IsCjk(TextFit.CodePoint(ch[0])) && TextFit.IsCjk(TextFit.CodePoint(ch[1]));
         if (cjk) {
             G.TextC(cx, cy - size * 0.2, ch[0], G.A(0xFFFFEFE0, alpha), size * 0.36, true);
             G.TextC(cx, cy + size * 0.2, ch[1], G.A(0xFFFFEFE0, alpha), size * 0.36, true);

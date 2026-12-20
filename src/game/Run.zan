@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Platform;
 
 namespace Zft;
 
@@ -222,7 +223,7 @@ public class RunState {
     public string LandlordGlyph(int blind) {
         if (blind == 0) { return "王"; }
         if (blind == 1) { return "钱"; }
-        return Platform.TextFit.Chars(BossRule.ZhTitle(this.BossOf(this.ante)))[0];
+        return TextFit.Chars(BossRule.ZhTitle(this.BossOf(this.ante)))[0];
     }
     public string LandlordNameFor(int blind) {
         if (blind == 0) { return Lx.D("landlord.small", "王掌柜"); }

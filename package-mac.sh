@@ -7,9 +7,12 @@ BUNDLE_ID="${BUNDLE_ID:-com.example.zhafantian}"
 VERSION="${VERSION:-1.0.0}"
 APP="dist/炸翻天.app"
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon
-OUT="$APP/Contents/MacOS/zhafantian" ./build.sh --publish --link-mode static
+OUT="$APP/Contents/MacOS/zhafantian" ./build.sh --publish --no-strict-null --link-mode static
 # 发布档若仍有动态驱动，拷到可执行文件旁（@rpath / @loader_path 可找到）
-ZAN_HOME="${ZAN_HOME:-$HOME/Desktop/zan-lang}"
+ZAN_HOME="${ZAN_HOME:-$(cd "$(dirname "$0")" && while [ "$PWD" != "/" ] && [ ! -d "$PWD/zan-lang" ]; do cd ..; done; [ -d "$PWD/zan-lang" ] && echo "$PWD/zan-lang" || echo "$HOME/Desktop/zan-lang")}"
+ZAN_PACKAGES_DIR="${ZAN_PACKAGES_DIR:-$(dirname "$ZAN_HOME")/zan-packages-split}"
+ZAN_PKG_ARGS=()
+[ -d "$ZAN_PACKAGES_DIR" ] && ZAN_PKG_ARGS=(--pkg-dir "$ZAN_PACKAGES_DIR")
 for lib in $(otool -L "$APP/Contents/MacOS/zhafantian" | awk '/@rpath\/libzan_/{print $1}' | sed 's#@rpath/##'); do
   src=$(find "$ZAN_HOME/packages" -path "*macos-arm64/$lib" | head -1)
   [ -n "$src" ] && cp "$src" "$APP/Contents/MacOS/"

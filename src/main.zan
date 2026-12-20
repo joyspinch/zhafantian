@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Gui;
-using Game.Kit;
-using Game.Foundation.Gui;
+using Zan.Gui;
+using Zan.Game.Kit;
+using Zan.Game.Foundation.Gui;
 using Zft;
+using Platform;
 
 // 2026-12 新引擎删除了原生 zan_gui 驱动和窗口截图接口，这里保留为空操作。
 // 发行冒烟改用 tools/release 的外部窗口截图（screencapture）验证画面。
@@ -200,7 +201,7 @@ public class Loop : IGuiHostLoop {
         Plat.ApplyAudio();
         Plat.SyncAchievements(this.game.profile.data.ach);      // 补推本地已得成就（幂等）
         if (this.game.profile.migratedFrom != "") { Console.WriteLine("[save] migrated " + this.game.profile.migratedFrom + " -> " + this.game.profile.path); }
-        Console.WriteLine("[boot] save=" + (this.game.profile.disabled ? "(disabled)" : this.game.profile.path) + "  settings=" + Plat.settings.path + "  steam=" + Plat.SteamStatus() + "  pad=" + Plat.PadStatus() + "  lang=" + Platform.Loc.Language());
+        Console.WriteLine("[boot] save=" + (this.game.profile.disabled ? "(disabled)" : this.game.profile.path) + "  settings=" + Plat.settings.path + "  steam=" + Plat.SteamStatus() + "  pad=" + Plat.PadStatus() + "  lang=" + Loc.Language());
         if (this.game.profile.note != "") { Console.WriteLine("[save] " + this.game.profile.note); }
         string tour = Environment.GetEnvironmentVariable("ZFT_TOUR");
         if (tour != null && tour != "") { this.director = new Director(tour); }

@@ -31,7 +31,7 @@
 ./sim.sh                   # 平衡仿真：牌组 × 加倍矩阵 + 健全性断言（ZFT_SIM_RUNS=每格局数，默认 60）
 ```
 
-构建会引用 `../common/platform/src`、`../common/steam/src`、`../common/input/src`（只读）。Windows 需在 Windows 上用 `build.sh`（Git Bash）或 `tools/release/package-win.ps1` 构建。
+构建会引用 `../common/platform/src`、`../Zan.Sdk.Steam/src`、`../Zan.Gamepad/src`（只读）。Windows 需在 Windows 上用 `build.sh`（Git Bash）或 `tools/release/package-win.ps1` 构建。
 
 > macOS 首次构建如报 `_zan_gui_composite_surface` 未定义，是 zan-lang 仓库里预置的 macOS 驱动过旧，先在 zan-lang 下运行 `scripts/build_macos_gui.sh macos-arm64`。
 

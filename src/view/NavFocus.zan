@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Zft;
 
-// 手柄 / 键盘焦点导航（common/input 的 FocusNav）。
+// 手柄 / 键盘焦点导航（Zan.Gamepad 的 FocusNav）。
 // 做法：所有可交互区域（Btn / Hit / 手牌）每帧登记矩形；焦点可见时把「鼠标」放到焦点控件中心，
 // 确认键 = 在那里点一下。这样各界面原有的「悬停 + 点击」逻辑不用改，手柄自动走同一条路径。
 public partial class Game {

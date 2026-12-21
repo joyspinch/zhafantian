@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using Zan.Gamepad;
 
 namespace Zft;
 
 public delegate void FakeSteamIntFn(int v);
 public delegate int FakeSteamGetAchFn(string name);
 
-// ZFT_STEAMTEST=<假 libsteam_api 路径>（common/steam/tests 的 fake_steam_api.c 编出来的库，同时设 ZAN_STEAM_LIB 为同一路径）：
+// ZFT_STEAMTEST=<假 libsteam_api 路径>（zan-sdk-steam/tests/fixtures/fake_steam_api.c 编出来的库，同时设 ZAN_STEAM_LIB 为同一路径）：
 // 验证成就经映射写到 Steam、Overlay 打开时自动暂停。
 public class SteamProbe {
     nint lib;
@@ -16,12 +17,10 @@ public class SteamProbe {
     public int Ach(string n) { FakeSteamGetAchFn f = (FakeSteamGetAchFn)Interop.Symbol(this.lib, "FakeSteam_GetAch"); return f(n); }
 }
 
-// 手柄全流程自测：ZFT_PADTEST=1 时接一个虚拟 Xbox 手柄（common/input 的 VirtualBackend），
-// 只通过「按手柄按钮」操作游戏：菜单 → 设置改音量 → 开局 → 选牌/出牌/换牌 → 结算 → 集市买东西 →
-// 下一关 → 暂停菜单放弃本局。每一步都检查游戏状态，失败打印 FAIL 并以非 0 退出。
+// 手柄全流程自测：ZFT_PADTEST=1 时接一个虚拟 Xbox 手柄（Zan.Gamepad 的 VirtualGamepad）。
 public class PadTest {
-    const int BSouth = 0; const int BEast = 1; const int BWest = 2; const int BNorth = 3;
-    const int BStart = 9; const int BUp = 12; const int BDown = 13; const int BLeft = 14; const int BRight = 15;
+    const int BSouth = GamepadButton.South; const int BEast = GamepadButton.East; const int BWest = GamepadButton.West; const int BNorth = GamepadButton.North;
+    const int BStart = GamepadButton.Start; const int BUp = GamepadButton.Up; const int BDown = GamepadButton.Down; const int BLeft = GamepadButton.Left; const int BRight = GamepadButton.Right;
 
     public bool done;
     public int fails;
@@ -97,7 +96,7 @@ public class PadTest {
         double ty = g.navLastRects[idx * 4 + 1] + g.navLastRects[idx * 4 + 3] / 2;
         double[] r = new double[4];
         if (!Plat.nav.visible || !Plat.nav.FocusRect(r)) {
-            if (this.attempts > 66) { this.Log("dbg hidden vis=" + (Plat.nav.visible ? "1" : "0") + " focus=" + Convert.ToString(Plat.nav.focus) + " navCount=" + Convert.ToString(Plat.nav.Count()) + " state=" + Convert.ToString(Plat.vpad.State(0).buttons[BDown] ? 1 : 0)); }
+            if (this.attempts > 66) { this.Log("dbg hidden vis=" + (Plat.nav.visible ? "1" : "0") + " focus=" + Convert.ToString(Plat.nav.focus) + " navCount=" + Convert.ToString(Plat.nav.Count()) + " state=" + Convert.ToString(Plat.vpad.State(0).IsPressed(BDown) ? 1 : 0)); }
             this.Press(BDown);
             return false;
         }

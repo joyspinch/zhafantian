@@ -126,7 +126,7 @@
 
 ### 5.2 成就（35 个，游戏内；Steam 1:1 映射为 `ACH_0`…`ACH_34`）
 每个成就可能解锁法宝 / 牌组。完整表见 `src/game/Meta.zan` 的 `Achievement`。
-游戏内解锁时经 `common/steam` 的 `AchievementMap` 推给 Steam；启动时把本地已得成就补推一次（幂等）。没有 Steam 库 / 客户端时空操作，本地照常解锁。统计：`runs` / `wins` / `best_ante`（Steamworks 后台需建同名 INT 统计）。
+游戏内解锁时经 `Zan.Sdk.Steam` 的 `AchievementMap` 推给 Steam；启动时把本地已得成就补推一次（幂等）。没有 Steam 库 / 客户端时空操作，本地照常解锁。统计：`runs` / `wins` / `best_ante`（Steamworks 后台需建同名 INT 统计）。
 
 ### 5.3 图鉴
 法宝图鉴：已解锁 / 已用过 / 未解锁（显示解锁条件）。牌组、Boss 规矩同。
@@ -139,7 +139,7 @@
   - 术语、专名处理与牌面汉字取舍见 `lang/GLOSSARY.md`（**AI 翻译，上架前需母语校对**）。
   - 版面：`src/view/Fit.zan`（Platform.TextFit：单行缩字号→截断，段落按词换行→缩字号→截断），按钮、印章、卡片、面板标题、设置行、规则页（统一字号）都走它。
   - 检查：`./test.sh` 末尾 `loc.py check lang --langs all`；`tools/loc-tour.sh` 每种语言 + qps 伪本地化跑巡演，输出运行期缺键与被截断的文字。
-- 手柄：`common/input` 的 `FocusNav`（没用 `KitFocus`：本作不引 `common/kit`）。所有按钮、悬停区（法宝、消耗品、商品、图鉴、成就行）、手牌都登记焦点；确认键 = 在焦点处点一下，所以各界面原有鼠标逻辑不改就能用手柄。快捷：Y 出牌、X 换牌、LB 排序、RB 牌组、View 规则、B 返回/取消选择、Start 暂停。用手柄时底部显示按钮提示（按布局区分 Xbox / PS / Switch），键盘时显示当前绑定的键。
+- 手柄：`Zan.Gamepad` 的 `FocusNav`（没用 `KitFocus`：本作不引 `common/kit`）。所有按钮、悬停区（法宝、消耗品、商品、图鉴、成就行）、手牌都登记焦点；确认键 = 在焦点处点一下，所以各界面原有鼠标逻辑不改就能用手柄。快捷：Y 出牌、X 换牌、LB 排序、RB 牌组、View 规则、B 返回/取消选择、Start 暂停。用手柄时底部显示按钮提示（按布局区分 Xbox / PS / Switch），键盘时显示当前绑定的键。
 - 自测：`./padtest.sh`（虚拟 Xbox 手柄只按按钮走完 暂停→设置改音量→开局→选牌/出牌/换牌→结算→集市购买→下一关→暂停放弃；同时用假 steam_api 库验证成就写入与 Overlay 暂停）。
 
 
@@ -238,9 +238,9 @@
 
 ## 9. 引擎需求（Zan，需要引擎侧提供）
 
-1. ~~Steamworks 绑定~~ → 已由 `common/steam` 提供（运行期加载，失败空操作）。富状态未覆盖。
+1. ~~Steamworks 绑定~~ → 已由 `Zan.Sdk.Steam` 提供（运行期加载，失败空操作）。富状态未覆盖。
 2. ~~全屏 / 窗口尺寸切换~~ → 已由 `common/platform` 的 `Display` 提供（macOS 实测，Windows / Linux 未上机）。
-3. ~~手柄输入~~ → 已由 `common/input` 提供（三平台后端都没接过真手柄）。
+3. ~~手柄输入~~ → 已由 `Zan.Gamepad` 提供（三平台后端都没接过真手柄）。
 4. ~~原子文件写入~~ → 已由 `common/platform` 的 `SafeSave` 提供。
 5. **本地日期 API**（年月日），每日挑战种子需要；目前用 Unix 毫秒 / 86400000 推算 UTC 日。
 6. **IME / 英文字体回退**，本地化需要确认字体覆盖。

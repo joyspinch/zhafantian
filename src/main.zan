@@ -194,7 +194,9 @@ public class Loop : IGuiHostLoop {
     double speed = 1;
 
     public void Start(GuiHost host) {
-        if (!Plat.Init(host)) { host.RequestStop(); return; }   // Steam 要求经客户端重启
+        bool ready = false;
+        try {
+        if (!Plat.Init(host)) { host.RequestStop(); ready = true; return; }   // Steam 要求经客户端重启
         Sound.Init();
         this.game = new Game();
         Plat.AdoptLegacyMute(this.game.profile.data.muted);
@@ -212,6 +214,10 @@ public class Loop : IGuiHostLoop {
         }
         string pt = Environment.GetEnvironmentVariable("ZFT_PADTEST");
         if (pt != null && pt != "") { this.padTest = new PadTest(Environment.GetEnvironmentVariable("ZFT_SHOTS")); this.speed = 3; }
+        ready = true;
+        } finally {
+            if (!ready) { Plat.Shutdown(); }
+        }
     }
 
     public void Event(GuiHost host, int kind, int code) {
@@ -335,8 +341,11 @@ public class Loop : IGuiHostLoop {
     }
 
     public void Stop(GuiHost host) {
-        if (this.game != null) { this.game.profile.Save(); }
-        Plat.Shutdown();
+        try {
+            if (this.game != null && this.game.profile != null) { this.game.profile.Save(); }
+        } finally {
+            Plat.Shutdown();
+        }
     }
 }
 
